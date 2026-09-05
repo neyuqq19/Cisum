@@ -25,7 +25,6 @@ export function AudioProvider({ children }) {
   const [isVisualizerActive, setIsVisualizerActive] = useState(false);
 
   const progressIntervalRef = useRef(null);
-  const silentAudioRef = useRef(null);
 
   // 1. Tải và khởi tạo YouTube IFrame API
   useEffect(() => {
@@ -72,18 +71,8 @@ export function AudioProvider({ children }) {
             // YT.PlayerState: ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3
             if (event.data === window.YT.PlayerState.PLAYING) {
               setIsPlaying(true);
-              silentAudioRef.current?.play().catch(() => {});
             } else if (event.data === window.YT.PlayerState.PAUSED) {
-              // Nếu bị tạm dừng do người dùng khóa màn hình hoặc chuyển tab
-              if (document.visibilityState === 'hidden') {
-                // Không tắt silent audio để giữ nguyên Audio Session trên Lock Screen của iOS
-                try {
-                  ytPlayer.playVideo();
-                } catch (e) {}
-              } else {
-                setIsPlaying(false);
-                silentAudioRef.current?.pause();
-              }
+              setIsPlaying(false);
             } else if (event.data === window.YT.PlayerState.ENDED) {
               handleTrackEnded();
             }
@@ -95,36 +84,9 @@ export function AudioProvider({ children }) {
     }
   };
 
-  // Giữ luồng âm thanh chạy liên tục khi chuyển app hoặc khóa màn hình
-  useEffect(() => {
-    const handleVisibility = () => {
-      if (document.visibilityState === 'hidden') {
-        if (isPlaying) {
-          silentAudioRef.current?.play().catch(() => {});
-          setTimeout(() => {
-            if (player && player.playVideo) {
-              try { player.playVideo(); } catch (e) {}
-            }
-          }, 150);
-        }
-      } else {
-        if (isPlaying && player && player.getPlayerState && player.getPlayerState() !== 1) {
-          try { player.playVideo(); } catch (e) {}
-        }
-      }
-    };
-
-    document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, [isPlaying, player]);
-
   // 2. Định kỳ cập nhật tiến trình phát nhạc & đồng bộ Lock Screen Scrubber
   useEffect(() => {
     if (isPlaying && player && player.getCurrentTime) {
-      if (silentAudioRef.current && silentAudioRef.current.paused) {
-        silentAudioRef.current.play().catch(() => {});
-      }
-
       progressIntervalRef.current = setInterval(() => {
         try {
           const curr = player.getCurrentTime() || 0;
@@ -162,11 +124,6 @@ export function AudioProvider({ children }) {
     if ('mediaSession' in navigator) {
       navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
     }
-    if (isPlaying) {
-      silentAudioRef.current?.play().catch(() => {});
-    } else {
-      silentAudioRef.current?.pause();
-    }
   }, [isPlaying]);
 
   // 3. Đồng bộ Media Session API (iOS Lock Screen, Control Center, AirPods)
@@ -189,7 +146,6 @@ export function AudioProvider({ children }) {
           player.playVideo();
           setIsPlaying(true);
         }
-        silentAudioRef.current?.play().catch(() => {});
       });
 
       navigator.mediaSession.setActionHandler('pause', () => {
@@ -197,7 +153,6 @@ export function AudioProvider({ children }) {
           player.pauseVideo();
           setIsPlaying(false);
         }
-        silentAudioRef.current?.pause();
       });
 
       navigator.mediaSession.setActionHandler('previoustrack', () => playPrevious());
@@ -420,16 +375,6 @@ export function AudioProvider({ children }) {
       setQueue
     }}>
       {children}
-
-      {/* iOS Background Audio Session Anchor */}
-      <audio 
-        ref={silentAudioRef} 
-        src="/silence.wav" 
-        loop 
-        playsInline 
-        preload="auto" 
-        style={{ display: 'none' }} 
-      />
 
       {/* YouTube Iframe Player Container */}
       <div 
