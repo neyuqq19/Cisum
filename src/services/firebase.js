@@ -164,11 +164,23 @@ export function subscribeUserTracks(uid, callback) {
   });
 }
 
+export function cleanForFirestore(obj) {
+  if (obj === null || typeof obj !== 'object') return obj;
+  if (Array.isArray(obj)) return obj.map(cleanForFirestore).filter(v => v !== undefined);
+  const cleaned = {};
+  for (const [k, v] of Object.entries(obj)) {
+    if (v !== undefined) {
+      cleaned[k] = cleanForFirestore(v);
+    }
+  }
+  return cleaned;
+}
+
 export async function syncPlaylistToFirestore(uid, playlist) {
   const instances = initFirebase();
   if (!instances?.db || !uid || !playlist?.id) return;
   const docRef = doc(instances.db, 'users', uid, 'playlists', playlist.id);
-  return setDoc(docRef, playlist, { merge: true });
+  return setDoc(docRef, cleanForFirestore(playlist), { merge: true });
 }
 
 export async function deletePlaylistFromFirestore(uid, playlistId) {
@@ -182,21 +194,36 @@ export async function syncTrackToFirestore(uid, track) {
   const instances = initFirebase();
   if (!instances?.db || !uid || !track?.id) return;
   const docRef = doc(instances.db, 'users', uid, 'tracks', track.id);
-  return setDoc(docRef, track, { merge: true });
+  return setDoc(docRef, cleanForFirestore(track), { merge: true });
 }
 
-export async function uploadAllLocalToFirestore(uid, playlists, tracks) {
+export async function uploadAllLocalToFirestore(uid, playlists, tracks, userInfo = {}) {
   const instances = initFirebase();
   if (!instances?.db || !uid) return;
   
+  // 1. Tạo document users/{uid} để Firebase Console hiển thị ngay collection users
+  const userDocRef = doc(instances.db, 'users', uid);
+  await setDoc(userDocRef, {
+    uid,
+    displayName: userInfo.displayName || 'Cisum User',
+    email: userInfo.email || '',
+    photoURL: userInfo.photoURL || '',
+    lastSyncAt: Date.now()
+  }, { merge: true });
+
+  // 2. Lưu playlists theo batch
   const batch = writeBatch(instances.db);
   for (const pl of playlists) {
-    const ref = doc(instances.db, 'users', uid, 'playlists', pl.id);
-    batch.set(ref, pl, { merge: true });
+    if (pl?.id) {
+      const ref = doc(instances.db, 'users', uid, 'playlists', pl.id);
+      batch.set(ref, cleanForFirestore(pl), { merge: true });
+    }
   }
   for (const trk of tracks.slice(0, 450)) {
-    const ref = doc(instances.db, 'users', uid, 'tracks', trk.id);
-    batch.set(ref, trk, { merge: true });
+    if (trk?.id) {
+      const ref = doc(instances.db, 'users', uid, 'tracks', trk.id);
+      batch.set(ref, cleanForFirestore(trk), { merge: true });
+    }
   }
   await batch.commit();
 }

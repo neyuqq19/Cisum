@@ -85,7 +85,7 @@ export function LibraryProvider({ children }) {
         const localPls = await getAllPlaylists();
         const localTrks = await getAllTracks();
         if (localPls.length > 0) {
-          await uploadAllLocalToFirestore(currentUser.uid, localPls, localTrks);
+          await uploadAllLocalToFirestore(currentUser.uid, localPls, localTrks, currentUser);
         }
       }
       setIsSyncing(false);
@@ -115,7 +115,7 @@ export function LibraryProvider({ children }) {
     try {
       const currentPls = playlists.length > 0 ? playlists : await getAllPlaylists();
       const currentTrks = allTracks.length > 0 ? allTracks : await getAllTracks();
-      await uploadAllLocalToFirestore(currentUser.uid, currentPls, currentTrks);
+      await uploadAllLocalToFirestore(currentUser.uid, currentPls, currentTrks, currentUser);
     } catch (err) {
       console.error('Lỗi đẩy dữ liệu lên Firestore:', err);
       throw err;
