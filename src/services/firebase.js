@@ -19,9 +19,25 @@ import {
 
 const STORAGE_KEY = 'cisum_firebase_config';
 
-// Lấy config từ localStorage hoặc biến môi trường .env
+// Cấu hình Firebase mặc định cho Cisum
+export const DEFAULT_FIREBASE_CONFIG = {
+  apiKey: "AIzaSyB63-9WCBlX5XowXq6AwyeIfmghb9QSn8s",
+  authDomain: "cisum-5707d.firebaseapp.com",
+  projectId: "cisum-5707d",
+  storageBucket: "cisum-5707d.firebasestorage.app",
+  messagingSenderId: "661447082751",
+  appId: "1:661447082751:web:3da7787870b826985482ca",
+  measurementId: "G-MCXYSJ4HS1"
+};
+
+// Lấy config từ cấu hình mặc định, localStorage hoặc biến môi trường .env
 export function getFirebaseConfig() {
-  // 1. Kiểm tra localStorage (do người dùng dán vào từ giao diện)
+  // 1. Ưu tiên cấu hình mặc định đã gắn sẵn
+  if (DEFAULT_FIREBASE_CONFIG && DEFAULT_FIREBASE_CONFIG.apiKey) {
+    return DEFAULT_FIREBASE_CONFIG;
+  }
+
+  // 2. Kiểm tra localStorage (nếu có ghi đè)
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
@@ -34,7 +50,7 @@ export function getFirebaseConfig() {
     console.warn('Lỗi đọc firebase config từ localStorage:', e);
   }
 
-  // 2. Kiểm tra Vite env vars
+  // 3. Kiểm tra Vite env vars
   if (import.meta.env.VITE_FIREBASE_API_KEY && import.meta.env.VITE_FIREBASE_PROJECT_ID) {
     return {
       apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
