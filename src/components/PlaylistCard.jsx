@@ -1,0 +1,51 @@
+import React from 'react';
+import { useLibrary } from '../context/LibraryContext';
+import { useAudio } from '../context/AudioContext';
+import { Play } from 'lucide-react';
+
+export default function PlaylistCard({ playlist }) {
+  const { setActiveView, allTracks } = useLibrary();
+  const { playTrack } = useAudio();
+
+  if (!playlist) return null;
+
+  const playlistTracks = (playlist.trackIds || [])
+    .map(id => allTracks.find(t => t.id === id))
+    .filter(Boolean);
+
+  const handlePlayClick = (e) => {
+    e.stopPropagation();
+    if (playlistTracks.length > 0) {
+      playTrack(playlistTracks[0], playlistTracks);
+    }
+  };
+
+  return (
+    <div 
+      className="apple-playlist-card"
+      onClick={() => setActiveView(playlist.id)}
+    >
+      <div className="apple-card-artwork">
+        <img 
+          src={playlist.coverUrl || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=400&auto=format&fit=crop&q=80'} 
+          alt={playlist.name} 
+          className="apple-card-img"
+        />
+        <button 
+          className="apple-card-play-circle"
+          onClick={handlePlayClick}
+          title="Phát ngay"
+        >
+          <Play size={18} fill="#ffffff" color="#ffffff" style={{ marginLeft: 2 }} />
+        </button>
+      </div>
+
+      <div className="apple-card-meta">
+        <h3 className="apple-card-title">{playlist.name}</h3>
+        <p className="apple-card-desc">
+          {playlist.description || `${playlist.trackIds?.length || 0} bài hát`}
+        </p>
+      </div>
+    </div>
+  );
+}

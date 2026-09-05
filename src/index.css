@@ -1,0 +1,258 @@
+/* =========================================================
+   CISUM - Apple Music Liquid Glass Aesthetic & iOS PWA
+   ========================================================= */
+
+:root {
+  /* Apple Music Coral Red & Violet Signature Palette */
+  --am-pink: #fa2d48;
+  --am-pink-light: #fb5c74;
+  --am-pink-glow: rgba(250, 45, 72, 0.35);
+  --am-violet: #7b2cbf;
+  --am-indigo: #4f46e5;
+  --am-cyan: #06b6d4;
+
+  /* Surfaces & Obsidian Backgrounds */
+  --bg-dark: #0b0c10;
+  --bg-deep: #111319;
+  --bg-card: rgba(255, 255, 255, 0.05);
+  --bg-card-hover: rgba(255, 255, 255, 0.09);
+  --bg-glass: rgba(20, 22, 30, 0.65);
+  --border-glass: rgba(255, 255, 255, 0.1);
+  --border-glass-bright: rgba(255, 255, 255, 0.18);
+
+  /* Typography */
+  --text-primary: #ffffff;
+  --text-secondary: rgba(255, 255, 255, 0.65);
+  --text-muted: rgba(255, 255, 255, 0.4);
+
+  /* iOS Squircles & Blur */
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 30px;
+  --radius-pill: 9999px;
+  --glass-blur: blur(36px) saturate(190%);
+
+  /* Safe Area Insets */
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+
+  /* Layout */
+  --sidebar-width: 250px;
+  --floating-player-height: 80px;
+  --mobile-tabbar-height: calc(58px + var(--sab));
+  --mobile-miniplayer-height: 62px;
+
+  /* Transitions */
+  --transition-fast: 0.16s cubic-bezier(0.2, 0, 0, 1);
+  --transition-smooth: 0.32s cubic-bezier(0.25, 1, 0.5, 1);
+  --transition-spring: 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input, textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: var(--bg-dark);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, 'Plus Jakarta Sans', 'SF Pro Display', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+}
+
+/* Custom Minimal Scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
+/* Typography */
+h1, h2, h3, h4 {
+  font-family: -apple-system, BlinkMacSystemFont, 'Outfit', 'SF Pro Display', sans-serif;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--text-primary);
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  border: none;
+  background: none;
+  outline: none;
+  color: inherit;
+  transition: transform var(--transition-fast), opacity var(--transition-fast), background-color var(--transition-fast);
+}
+
+button:active {
+  transform: scale(0.96);
+}
+
+/* Fluid Liquid Background Aurora Animation */
+.liquid-aurora-bg {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0.5;
+}
+
+.aurora-blob {
+  position: absolute;
+  filter: blur(90px);
+  border-radius: 50%;
+  animation: floatFluid 20s ease-in-out infinite alternate;
+}
+
+.blob-1 {
+  width: 50vw;
+  height: 50vw;
+  background: radial-gradient(circle, rgba(250, 45, 72, 0.45) 0%, transparent 70%);
+  top: -15%;
+  right: -10%;
+  animation-duration: 22s;
+}
+
+.blob-2 {
+  width: 60vw;
+  height: 60vw;
+  background: radial-gradient(circle, rgba(123, 44, 191, 0.38) 0%, transparent 70%);
+  bottom: -20%;
+  left: -15%;
+  animation-duration: 26s;
+}
+
+.blob-3 {
+  width: 40vw;
+  height: 40vw;
+  background: radial-gradient(circle, rgba(6, 182, 212, 0.25) 0%, transparent 70%);
+  top: 40%;
+  left: 30%;
+  animation-duration: 18s;
+}
+
+@keyframes floatFluid {
+  0% { transform: translate(0, 0) scale(1) rotate(0deg); }
+  50% { transform: translate(60px, 40px) scale(1.1) rotate(45deg); }
+  100% { transform: translate(-40px, 80px) scale(0.95) rotate(-30deg); }
+}
+
+/* Glass Utility Classes */
+.glass-panel {
+  background: var(--bg-glass);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+  border: 1px solid var(--border-glass);
+  box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+
+.btn-apple-primary {
+  background: linear-gradient(135deg, var(--am-pink) 0%, #ff5277 100%);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 10px 22px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-shadow: 0 6px 20px var(--am-pink-glow);
+  transition: all var(--transition-fast);
+}
+
+.btn-apple-primary:hover {
+  transform: scale(1.03);
+  box-shadow: 0 8px 24px rgba(250, 45, 72, 0.5);
+}
+
+.btn-apple-glass {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 13px;
+  padding: 8px 18px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-glass);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  transition: all var(--transition-fast);
+}
+
+.btn-apple-glass:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: var(--border-glass-bright);
+}
+
+/* Apple Slider Track */
+input[type="range"].apple-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.18);
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"].apple-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  transition: transform var(--transition-fast);
+}
+
+.slider-box:hover input[type="range"].apple-slider::-webkit-slider-thumb,
+input[type="range"].apple-slider:active::-webkit-slider-thumb {
+  transform: scale(1.35);
+}
