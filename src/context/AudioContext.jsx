@@ -25,6 +25,10 @@ export function AudioProvider({ children }) {
   const [isVisualizerActive, setIsVisualizerActive] = useState(false);
 
   const progressIntervalRef = useRef(null);
+  const silentAudioRef = useRef(null);
+
+  // 1-second silent WAV loop for iOS Background Audio Session activation
+  const SILENT_AUDIO_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
 
   // 1. Tải và khởi tạo YouTube IFrame API
   useEffect(() => {
@@ -50,8 +54,8 @@ export function AudioProvider({ children }) {
   const initYouTubePlayer = () => {
     try {
       const ytPlayer = new window.YT.Player('yt-player-container', {
-        height: '1',
-        width: '1',
+        height: '140',
+        width: '240',
         playerVars: {
           autoplay: 0,
           controls: 0,
@@ -71,8 +75,10 @@ export function AudioProvider({ children }) {
             // YT.PlayerState: ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3
             if (event.data === window.YT.PlayerState.PLAYING) {
               setIsPlaying(true);
+              silentAudioRef.current?.play().catch(() => {});
             } else if (event.data === window.YT.PlayerState.PAUSED) {
               setIsPlaying(false);
+              silentAudioRef.current?.pause();
             } else if (event.data === window.YT.PlayerState.ENDED) {
               handleTrackEnded();
             }
@@ -84,9 +90,14 @@ export function AudioProvider({ children }) {
     }
   };
 
-  // 2. Định kỳ cập nhật tiến trình phát nhạc
+  // 2. Định kỳ cập nhật tiến trình phát nhạc & đồng bộ Lock Screen Scrubber
   useEffect(() => {
     if (isPlaying && player && player.getCurrentTime) {
+      // Đảm bảo audio carrier chạy để giữ iOS Audio Session
+      if (silentAudioRef.current && silentAudioRef.current.paused) {
+        silentAudioRef.current.play().catch(() => {});
+      }
+
       progressIntervalRef.current = setInterval(() => {
         try {
           const curr = player.getCurrentTime() || 0;
@@ -95,10 +106,21 @@ export function AudioProvider({ children }) {
           if (dur > 0 && dur !== duration) {
             setDuration(dur);
           }
+
+          // Cập nhật vị trí thanh tiến trình trên Lock Screen iOS
+          if ('mediaSession' in navigator && dur > 0) {
+            try {
+              navigator.mediaSession.setPositionState({
+                duration: dur,
+                playbackRate: 1,
+                position: Math.min(curr, dur)
+              });
+            } catch (posErr) {}
+          }
         } catch (e) {
           // ignore transient errors
         }
-      }, 300);
+      }, 500);
     } else {
       if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
     }
@@ -108,6 +130,18 @@ export function AudioProvider({ children }) {
     };
   }, [isPlaying, player, duration]);
 
+  // Đồng bộ trạng thái Play / Pause với Media Session
+  useEffect(() => {
+    if ('mediaSession' in navigator) {
+      navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
+    }
+    if (isPlaying) {
+      silentAudioRef.current?.play().catch(() => {});
+    } else {
+      silentAudioRef.current?.pause();
+    }
+  }, [isPlaying]);
+
   // 3. Đồng bộ Media Session API (iOS Lock Screen, Control Center, AirPods)
   useEffect(() => {
     if (!currentTrack) return;
@@ -116,14 +150,29 @@ export function AudioProvider({ children }) {
       navigator.mediaSession.metadata = new window.MediaMetadata({
         title: currentTrack.title,
         artist: currentTrack.artist || 'Cisum Music',
-        album: 'Cisum Player',
+        album: 'Cisum Liquid Glass Player',
         artwork: [
-          { src: currentTrack.thumbnail || '/favicon.svg', sizes: '512x512', type: 'image/jpeg' }
+          { src: currentTrack.thumbnail || '/favicon.svg', sizes: '512x512', type: 'image/jpeg' },
+          { src: '/apple-touch-icon.png', sizes: '512x512', type: 'image/png' }
         ]
       });
 
-      navigator.mediaSession.setActionHandler('play', () => togglePlay());
-      navigator.mediaSession.setActionHandler('pause', () => togglePlay());
+      navigator.mediaSession.setActionHandler('play', () => {
+        if (player && player.playVideo) {
+          player.playVideo();
+          setIsPlaying(true);
+        }
+        silentAudioRef.current?.play().catch(() => {});
+      });
+
+      navigator.mediaSession.setActionHandler('pause', () => {
+        if (player && player.pauseVideo) {
+          player.pauseVideo();
+          setIsPlaying(false);
+        }
+        silentAudioRef.current?.pause();
+      });
+
       navigator.mediaSession.setActionHandler('previoustrack', () => playPrevious());
       navigator.mediaSession.setActionHandler('nexttrack', () => playNext());
       navigator.mediaSession.setActionHandler('seekto', (details) => {
@@ -132,7 +181,7 @@ export function AudioProvider({ children }) {
         }
       });
     }
-  }, [currentTrack]);
+  }, [currentTrack, player]);
 
   // Khi một bài hát kết thúc
   const handleTrackEnded = () => {
@@ -344,18 +393,30 @@ export function AudioProvider({ children }) {
       setQueue
     }}>
       {children}
-      {/* Hidden YouTube Iframe Player Container */}
+
+      {/* iOS Background Audio Session Anchor */}
+      <audio 
+        ref={silentAudioRef} 
+        src={SILENT_AUDIO_URI} 
+        loop 
+        playsInline 
+        preload="auto" 
+        style={{ display: 'none' }} 
+      />
+
+      {/* YouTube Iframe Player Container */}
       <div 
         id="yt-player-wrapper" 
         style={{
           position: 'fixed',
           bottom: 0,
           right: 0,
-          width: '1px',
-          height: '1px',
-          opacity: 0.01,
+          width: '240px',
+          height: '140px',
+          opacity: 0.001,
           pointerEvents: 'none',
-          zIndex: -9999
+          zIndex: -9999,
+          overflow: 'hidden'
         }}
       >
         <div id="yt-player-container"></div>
