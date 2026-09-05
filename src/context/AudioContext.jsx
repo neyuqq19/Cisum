@@ -27,9 +27,6 @@ export function AudioProvider({ children }) {
   const progressIntervalRef = useRef(null);
   const silentAudioRef = useRef(null);
 
-  // 1-second silent WAV loop for iOS Background Audio Session activation
-  const SILENT_AUDIO_URI = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
-
   // 1. Tải và khởi tạo YouTube IFrame API
   useEffect(() => {
     // Nếu script đã tồn tại thì không thêm lại
@@ -77,8 +74,16 @@ export function AudioProvider({ children }) {
               setIsPlaying(true);
               silentAudioRef.current?.play().catch(() => {});
             } else if (event.data === window.YT.PlayerState.PAUSED) {
-              setIsPlaying(false);
-              silentAudioRef.current?.pause();
+              // Nếu bị tạm dừng do người dùng khóa màn hình hoặc chuyển tab
+              if (document.visibilityState === 'hidden') {
+                // Không tắt silent audio để giữ nguyên Audio Session trên Lock Screen của iOS
+                try {
+                  ytPlayer.playVideo();
+                } catch (e) {}
+              } else {
+                setIsPlaying(false);
+                silentAudioRef.current?.pause();
+              }
             } else if (event.data === window.YT.PlayerState.ENDED) {
               handleTrackEnded();
             }
@@ -90,10 +95,32 @@ export function AudioProvider({ children }) {
     }
   };
 
+  // Giữ luồng âm thanh chạy liên tục khi chuyển app hoặc khóa màn hình
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        if (isPlaying) {
+          silentAudioRef.current?.play().catch(() => {});
+          setTimeout(() => {
+            if (player && player.playVideo) {
+              try { player.playVideo(); } catch (e) {}
+            }
+          }, 150);
+        }
+      } else {
+        if (isPlaying && player && player.getPlayerState && player.getPlayerState() !== 1) {
+          try { player.playVideo(); } catch (e) {}
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [isPlaying, player]);
+
   // 2. Định kỳ cập nhật tiến trình phát nhạc & đồng bộ Lock Screen Scrubber
   useEffect(() => {
     if (isPlaying && player && player.getCurrentTime) {
-      // Đảm bảo audio carrier chạy để giữ iOS Audio Session
       if (silentAudioRef.current && silentAudioRef.current.paused) {
         silentAudioRef.current.play().catch(() => {});
       }
@@ -397,7 +424,7 @@ export function AudioProvider({ children }) {
       {/* iOS Background Audio Session Anchor */}
       <audio 
         ref={silentAudioRef} 
-        src={SILENT_AUDIO_URI} 
+        src="/silence.wav" 
         loop 
         playsInline 
         preload="auto" 
