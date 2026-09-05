@@ -1,11 +1,11 @@
 {
-  "name": "Cisum - Trình phát nhạc cá nhân",
+  "name": "Cisum - Trình phát nhạc Apple Music Liquid Glass",
   "short_name": "Cisum",
-  "description": "Ứng dụng nghe nhạc cá nhân và tạo playlist phong cách Spotify",
+  "description": "Ứng dụng nghe nhạc cá nhân phong cách Apple Music Liquid Glass",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#121212",
-  "theme_color": "#121212",
+  "background_color": "#07050a",
+  "theme_color": "#07050a",
   "orientation": "portrait-primary",
   "icons": [
     {
