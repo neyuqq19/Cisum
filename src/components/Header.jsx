@@ -1,9 +1,11 @@
 import React from 'react';
 import { useLibrary } from '../context/LibraryContext';
-import { ChevronLeft, ChevronRight, Search, Link as LinkIcon, DownloadCloud } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { ChevronLeft, ChevronRight, Search, Link as LinkIcon, Cloud } from 'lucide-react';
 
-export default function Header({ onOpenPasteModal, onOpenSpotifyModal }) {
+export default function Header({ onOpenPasteModal, onOpenSpotifyModal, onOpenFirebaseModal }) {
   const { activeView, setActiveView } = useLibrary();
+  const { currentUser, isConfigured, isSyncing } = useAuth();
 
   return (
     <header className="apple-header">
@@ -38,7 +40,7 @@ export default function Header({ onOpenPasteModal, onOpenSpotifyModal }) {
         )}
       </div>
 
-      {/* Right Controls: Nhập từ Spotify & Dán link YouTube */}
+      {/* Right Controls: Nhập từ Spotify & Dán link YouTube & Firebase Cloud */}
       <div className="apple-header-right">
         {/* Nút Nhập từ Spotify */}
         <button 
@@ -62,9 +64,21 @@ export default function Header({ onOpenPasteModal, onOpenSpotifyModal }) {
           <span className="btn-paste-text">Dán link YouTube</span>
         </button>
 
-        <div className="apple-user-avatar" title="Tài khoản cá nhân">
-          <span>C</span>
-        </div>
+        {/* Nút Avatar / Firebase Cloud Sync */}
+        <button 
+          className={`apple-user-avatar-btn ${currentUser ? 'logged-in' : ''}`}
+          onClick={onOpenFirebaseModal}
+          title={currentUser ? `Tài khoản: ${currentUser.displayName || currentUser.email || 'Đã đăng nhập'}` : 'Đồng bộ Firebase Cloud'}
+        >
+          {currentUser?.photoURL ? (
+            <img src={currentUser.photoURL} alt="Avatar" className="header-user-img" />
+          ) : (
+            <span className="header-user-letter">{currentUser ? (currentUser.displayName || 'U')[0].toUpperCase() : 'C'}</span>
+          )}
+
+          {/* Chấm hiển thị Cloud status */}
+          <span className={`cloud-status-dot ${currentUser ? 'online' : isConfigured ? 'ready' : 'offline'}`} />
+        </button>
       </div>
     </header>
   );

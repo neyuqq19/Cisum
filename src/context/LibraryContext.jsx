@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { 
   initializeDb, 
   getAllPlaylists, 
@@ -7,10 +7,20 @@ import {
   deletePlaylist as dbDeletePlaylist,
   saveTrack 
 } from '../services/db';
+import { useAuth } from './AuthContext';
+import { 
+  subscribeUserPlaylists, 
+  subscribeUserTracks, 
+  syncPlaylistToFirestore, 
+  deletePlaylistFromFirestore, 
+  syncTrackToFirestore, 
+  uploadAllLocalToFirestore 
+} from '../services/firebase';
 
 const LibraryContext = createContext(null);
 
 export function LibraryProvider({ children }) {
+  const { currentUser, setIsSyncing } = useAuth();
   const [playlists, setPlaylists] = useState([]);
   const [allTracks, setAllTracks] = useState([]);
   const [likedTrackIds, setLikedTrackIds] = useState(new Set());
@@ -18,7 +28,10 @@ export function LibraryProvider({ children }) {
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Khởi tạo và nạp dữ liệu từ IndexedDB
+  // Tham chiếu để tránh vòng lặp snapshot
+  const isSyncingFromCloudRef = useRef(false);
+
+  // 1. Khởi tạo và nạp dữ liệu từ IndexedDB cục bộ (Offline-first 0ms)
   useEffect(() => {
     async function loadData() {
       try {
@@ -29,19 +42,87 @@ export function LibraryProvider({ children }) {
         setPlaylists(pls);
         setAllTracks(trks);
 
-        // Tìm playlist liked songs
         const likedPl = pls.find(p => p.id === 'liked-songs');
         if (likedPl && likedPl.trackIds) {
           setLikedTrackIds(new Set(likedPl.trackIds));
         }
       } catch (err) {
-        console.error('Lỗi nạp database:', err);
+        console.error('Lỗi nạp database IndexedDB:', err);
       } finally {
         setIsLoading(false);
       }
     }
     loadData();
   }, []);
+
+  // 2. Lắng nghe Real-time Sync từ Cloud Firestore khi người dùng đăng nhập
+  useEffect(() => {
+    if (!currentUser?.uid) return;
+
+    setIsSyncing(true);
+    let unsubPlaylists = () => {};
+    let unsubTracks = () => {};
+
+    // Lắng nghe thay đổi Playlists từ Cloud
+    unsubPlaylists = subscribeUserPlaylists(currentUser.uid, async (cloudPlaylists) => {
+      if (cloudPlaylists && cloudPlaylists.length > 0) {
+        isSyncingFromCloudRef.current = true;
+        setPlaylists(cloudPlaylists);
+        
+        // Cập nhật liked songs
+        const likedPl = cloudPlaylists.find(p => p.id === 'liked-songs');
+        if (likedPl && likedPl.trackIds) {
+          setLikedTrackIds(new Set(likedPl.trackIds));
+        }
+
+        // Lưu vào IndexedDB để cache
+        for (const pl of cloudPlaylists) {
+          await savePlaylist(pl);
+        }
+        setTimeout(() => { isSyncingFromCloudRef.current = false; }, 300);
+      } else {
+        // Nếu cloud chưa có dữ liệu gì (người dùng mới đăng nhập), đẩy dữ liệu local hiện tại lên Cloud
+        const localPls = await getAllPlaylists();
+        const localTrks = await getAllTracks();
+        if (localPls.length > 0) {
+          await uploadAllLocalToFirestore(currentUser.uid, localPls, localTrks);
+        }
+      }
+      setIsSyncing(false);
+    });
+
+    // Lắng nghe thay đổi Tracks từ Cloud
+    unsubTracks = subscribeUserTracks(currentUser.uid, async (cloudTracks) => {
+      if (cloudTracks && cloudTracks.length > 0) {
+        setAllTracks(cloudTracks);
+        for (const trk of cloudTracks) {
+          await saveTrack(trk);
+        }
+      }
+    });
+
+    return () => {
+      unsubPlaylists();
+      unsubTracks();
+      setIsSyncing(false);
+    };
+  }, [currentUser]);
+
+  // Đẩy thủ công toàn bộ dữ liệu local lên Cloud
+  const uploadLocalDataToCloud = async () => {
+    if (!currentUser?.uid) return;
+    setIsSyncing(true);
+    try {
+      const currentPls = playlists.length > 0 ? playlists : await getAllPlaylists();
+      const currentTrks = allTracks.length > 0 ? allTracks : await getAllTracks();
+      await uploadAllLocalToFirestore(currentUser.uid, currentPls, currentTrks);
+    } catch (err) {
+      console.error('Lỗi đẩy dữ liệu lên Firestore:', err);
+      throw err;
+    } finally {
+      setIsSyncing(false);
+    }
+  };
 
   // Tạo playlist mới
   const createPlaylist = async (name, description = '', coverUrl = '') => {
@@ -58,21 +139,32 @@ export function LibraryProvider({ children }) {
       createdAt: Date.now()
     };
 
+    // 1. Lưu Local
     await savePlaylist(newPlaylist);
     setPlaylists(prev => [...prev, newPlaylist]);
     setActiveView(newId);
+
+    // 2. Đồng bộ Firestore nếu đã đăng nhập
+    if (currentUser?.uid) {
+      syncPlaylistToFirestore(currentUser.uid, newPlaylist).catch(console.error);
+    }
+
     return newPlaylist;
   };
 
   // Xóa playlist
   const deletePlaylist = async (id) => {
     const pl = playlists.find(p => p.id === id);
-    if (pl?.isSystem) return; // Không xóa playlist hệ thống như Liked Songs
+    if (pl?.isSystem) return;
     
     await dbDeletePlaylist(id);
     setPlaylists(prev => prev.filter(p => p.id !== id));
     if (activeView === id) {
       setActiveView('home');
+    }
+
+    if (currentUser?.uid) {
+      deletePlaylistFromFirestore(currentUser.uid, id).catch(console.error);
     }
   };
 
@@ -84,11 +176,14 @@ export function LibraryProvider({ children }) {
     const updated = { ...target, ...updates };
     await savePlaylist(updated);
     setPlaylists(prev => prev.map(p => p.id === id ? updated : p));
+
+    if (currentUser?.uid) {
+      syncPlaylistToFirestore(currentUser.uid, updated).catch(console.error);
+    }
   };
 
   // Thêm bài hát vào playlist
   const addTrackToPlaylist = async (playlistId, track) => {
-    // Lưu track vào DB tracks nếu chưa có
     await saveTrack(track);
     setAllTracks(prev => {
       if (!prev.some(t => t.id === track.id)) {
@@ -97,7 +192,6 @@ export function LibraryProvider({ children }) {
       return prev;
     });
 
-    // Cập nhật playlist
     const pl = playlists.find(p => p.id === playlistId);
     if (!pl) return;
 
@@ -106,6 +200,11 @@ export function LibraryProvider({ children }) {
       const updated = { ...pl, trackIds: updatedTrackIds };
       await savePlaylist(updated);
       setPlaylists(prev => prev.map(p => p.id === playlistId ? updated : p));
+
+      if (currentUser?.uid) {
+        syncTrackToFirestore(currentUser.uid, track).catch(console.error);
+        syncPlaylistToFirestore(currentUser.uid, updated).catch(console.error);
+      }
     }
   };
 
@@ -119,13 +218,16 @@ export function LibraryProvider({ children }) {
     await savePlaylist(updated);
     setPlaylists(prev => prev.map(p => p.id === playlistId ? updated : p));
 
-    // Nếu là playlist liked-songs, cập nhật likedTrackIds state
     if (playlistId === 'liked-songs') {
       setLikedTrackIds(prev => {
         const next = new Set(prev);
         next.delete(trackId);
         return next;
       });
+    }
+
+    if (currentUser?.uid) {
+      syncPlaylistToFirestore(currentUser.uid, updated).catch(console.error);
     }
   };
 
@@ -134,7 +236,6 @@ export function LibraryProvider({ children }) {
     if (!track) return;
     const isLiked = likedTrackIds.has(track.id);
     
-    // Đảm bảo bài hát đã được lưu trong DB
     await saveTrack(track);
     setAllTracks(prev => {
       if (!prev.some(t => t.id === track.id)) return [...prev, track];
@@ -160,11 +261,15 @@ export function LibraryProvider({ children }) {
     const updatedPl = { ...likedPl, trackIds: updatedIds };
     await savePlaylist(updatedPl);
     setPlaylists(prev => prev.map(p => p.id === 'liked-songs' ? updatedPl : p));
+
+    if (currentUser?.uid) {
+      syncTrackToFirestore(currentUser.uid, track).catch(console.error);
+      syncPlaylistToFirestore(currentUser.uid, updatedPl).catch(console.error);
+    }
   };
 
   // Nhập playlist từ bên ngoài (Spotify, YouTube, v.v.)
   const importPlaylist = async (newPlaylist, tracks = []) => {
-    // 1. Lưu các bài hát vào IndexedDB
     for (const track of tracks) {
       await saveTrack(track);
     }
@@ -176,12 +281,14 @@ export function LibraryProvider({ children }) {
       return Array.from(map.values());
     });
 
-    // 2. Lưu playlist vào IndexedDB
     await savePlaylist(newPlaylist);
     setPlaylists(prev => [newPlaylist, ...prev.filter(p => p.id !== newPlaylist.id)]);
-
-    // 3. Điều hướng xem playlist vừa nhập
     setActiveView(newPlaylist.id);
+
+    if (currentUser?.uid) {
+      uploadAllLocalToFirestore(currentUser.uid, [newPlaylist], tracks).catch(console.error);
+    }
+
     return newPlaylist;
   };
 
@@ -203,7 +310,8 @@ export function LibraryProvider({ children }) {
       updatePlaylist,
       addTrackToPlaylist,
       removeTrackFromPlaylist,
-      toggleLikeTrack
+      toggleLikeTrack,
+      uploadLocalDataToCloud
     }}>
       {children}
     </LibraryContext.Provider>

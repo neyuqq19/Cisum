@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AuthProvider } from './context/AuthContext';
 import { AudioProvider } from './context/AudioContext';
 import { LibraryProvider, useLibrary } from './context/LibraryContext';
 import Sidebar from './components/Sidebar';
@@ -10,6 +11,7 @@ import FullscreenPlayer from './components/FullscreenPlayer';
 import CreatePlaylistModal from './components/CreatePlaylistModal';
 import PasteLinkModal from './components/PasteLinkModal';
 import SpotifyImportModal from './components/SpotifyImportModal';
+import FirebaseModal from './components/FirebaseModal';
 
 import HomeView from './views/HomeView';
 import SearchView from './views/SearchView';
@@ -23,6 +25,7 @@ function MainAppContent() {
   const { activeView } = useLibrary();
   const [isPasteModalOpen, setIsPasteModalOpen] = useState(false);
   const [isSpotifyModalOpen, setIsSpotifyModalOpen] = useState(false);
+  const [isFirebaseModalOpen, setIsFirebaseModalOpen] = useState(false);
 
   // Render view tương ứng
   const renderCurrentView = () => {
@@ -70,6 +73,7 @@ function MainAppContent() {
         <Header 
           onOpenPasteModal={() => setIsPasteModalOpen(true)} 
           onOpenSpotifyModal={() => setIsSpotifyModalOpen(true)}
+          onOpenFirebaseModal={() => setIsFirebaseModalOpen(true)}
         />
         <div className="apple-scroll-viewport">
           {renderCurrentView()}
@@ -98,16 +102,22 @@ function MainAppContent() {
         isOpen={isSpotifyModalOpen} 
         onClose={() => setIsSpotifyModalOpen(false)} 
       />
+      <FirebaseModal 
+        isOpen={isFirebaseModalOpen} 
+        onClose={() => setIsFirebaseModalOpen(false)} 
+      />
     </div>
   );
 }
 
 export default function App() {
   return (
-    <LibraryProvider>
-      <AudioProvider>
-        <MainAppContent />
-      </AudioProvider>
-    </LibraryProvider>
+    <AuthProvider>
+      <LibraryProvider>
+        <AudioProvider>
+          <MainAppContent />
+        </AudioProvider>
+      </LibraryProvider>
+    </AuthProvider>
   );
 }
