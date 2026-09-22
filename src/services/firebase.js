@@ -3,6 +3,7 @@ import {
   getAuth, 
   GoogleAuthProvider, 
   signInWithPopup, 
+  signInWithCredential,
   signInAnonymously, 
   signOut as fbSignOut, 
   onAuthStateChanged 
@@ -107,11 +108,84 @@ export function initFirebase() {
   }
 }
 
-// Các hàm Auth trợ giúp
+// Hàm lưu session Firebase User vào IndexedDB & LocalStorage cho Electron Desktop
+export async function saveUserSessionToPersistence(apiKey, appName, userJson) {
+  const key = `firebase:authUser:${apiKey}:${appName || '[DEFAULT]'}`;
+
+  // 1. Lưu vào localStorage để hỗ trợ fallback
+  try {
+    localStorage.setItem(key, JSON.stringify(userJson));
+  } catch (e) {
+    console.warn('Lỗi lưu user vào localStorage:', e);
+  }
+
+  // 2. Lưu vào IndexedDB (Database chuẩn của Firebase Web SDK: firebaseLocalStorageDb)
+  try {
+    await new Promise((resolve, reject) => {
+      const req = indexedDB.open('firebaseLocalStorageDb', 1);
+      req.onupgradeneeded = (e) => {
+        const db = e.target.result;
+        if (!db.objectStoreNames.contains('firebaseLocalStorage')) {
+          db.createObjectStore('firebaseLocalStorage', { keyPath: 'fbase_key' });
+        }
+      };
+      req.onsuccess = (e) => {
+        const db = e.target.result;
+        try {
+          const tx = db.transaction(['firebaseLocalStorage'], 'readwrite');
+          const store = tx.objectStore('firebaseLocalStorage');
+          store.put({
+            fbase_key: key,
+            value: userJson
+          });
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = (txErr) => {
+            db.close();
+            reject(txErr);
+          };
+        } catch (txEx) {
+          db.close();
+          reject(txEx);
+        }
+      };
+      req.onerror = (err) => reject(err);
+    });
+  } catch (e) {
+    console.warn('Lỗi lưu user vào IndexedDB:', e);
+  }
+}
+
 export async function loginWithGoogle() {
   const instances = initFirebase();
   if (!instances?.auth) throw new Error('Firebase chưa được cấu hình');
+
+  // 1. Nếu đang chạy trong Electron Desktop: Mở trình duyệt hệ thống xác thực an toàn
+  // Tránh triệt để các lỗi: disallowed_useragent, popup-closed-by-user, invalid-credential
+  if (typeof window !== 'undefined' && window.electronAPI?.startGoogleAuth) {
+    const authData = await window.electronAPI.startGoogleAuth();
+    if (!authData || !authData.userJson) {
+      throw new Error('Không nhận được dữ liệu xác thực từ trình duyệt');
+    }
+
+    const apiKey = authData.apiKey || DEFAULT_FIREBASE_CONFIG.apiKey;
+    const appName = authData.appName || instances.auth.name || '[DEFAULT]';
+
+    // Lưu session vào IndexedDB và localStorage của Electron
+    await saveUserSessionToPersistence(apiKey, appName, authData.userJson);
+
+    // Tải lại để Firebase Auth lập tức nhận diện session và kích hoạt onAuthStateChanged
+    window.location.reload();
+    return;
+  }
+
+  // 2. Nếu chạy trên Web thông thường: Dùng signInWithPopup chuẩn
   const provider = new GoogleAuthProvider();
+  provider.addScope('openid');
+  provider.addScope('email');
+  provider.addScope('profile');
   provider.setCustomParameters({ prompt: 'select_account' });
   return signInWithPopup(instances.auth, provider);
 }

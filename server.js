@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import apiHandler from './api/index.js';
+import streamHandler from './api/stream.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,7 +34,12 @@ const server = http.createServer(async (req, res) => {
   const parsedUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = parsedUrl.pathname;
 
-  // 1. Route API requests to api/index.js
+  // 1a. Route audio stream requests (must be before generic /api)
+  if (pathname.startsWith('/api/stream')) {
+    return streamHandler(req, res);
+  }
+
+  // 1b. Route API requests to api/index.js
   if (pathname.startsWith('/api')) {
     return apiHandler(req, res);
   }
@@ -63,6 +69,27 @@ const server = http.createServer(async (req, res) => {
   });
 });
 
-server.listen(PORT, '0.0.0.0', () => {
-  console.log(`🎵 Cisum Music Server đang chạy tại http://localhost:${PORT}`);
-});
+export function startServer(port = PORT) {
+  return new Promise((resolve, reject) => {
+    const srv = server.listen(port, '0.0.0.0', () => {
+      console.log(`🎵 Cisum Music Server đang chạy tại http://localhost:${port}`);
+      resolve(srv);
+    });
+    srv.on('error', (err) => {
+      if (err.code === 'EADDRINUSE') {
+        console.log(`ℹ️ Cổng ${port} đã có tiến trình chạy, tái sử dụng kết nối.`);
+        resolve(server);
+      } else {
+        reject(err);
+      }
+    });
+  });
+}
+
+// Tự động chạy CHỈ KHI gọi trực tiếp qua node server.js
+const isDirectRun = process.argv[1] && (path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url)));
+if (isDirectRun) {
+  startServer(PORT);
+}
+
+export default server;

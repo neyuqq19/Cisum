@@ -1,7 +1,7 @@
 import React from 'react';
 import { useAudio } from '../context/AudioContext';
 import { useLibrary } from '../context/LibraryContext';
-import { Play, Pause, Heart } from 'lucide-react';
+import { Play, Pause, Heart, SkipForward } from 'lucide-react';
 
 export default function MiniPlayer() {
   const { 
@@ -10,6 +10,7 @@ export default function MiniPlayer() {
     currentTime, 
     duration, 
     togglePlay, 
+    playNext,
     setIsFullscreenOpen 
   } = useAudio();
 
@@ -56,8 +57,21 @@ export default function MiniPlayer() {
           e.stopPropagation();
           togglePlay();
         }}
+        title={isPlaying ? 'Tạm dừng' : 'Phát'}
       >
         {isPlaying ? <Pause size={18} fill="#ffffff" /> : <Play size={18} fill="#ffffff" style={{ marginLeft: 2 }} />}
+      </button>
+
+      {/* Next Track */}
+      <button 
+        className="mini-action-btn"
+        onClick={(e) => {
+          e.stopPropagation();
+          playNext();
+        }}
+        title="Bài tiếp theo"
+      >
+        <SkipForward size={20} fill="currentColor" />
       </button>
 
       {/* Bottom Progress Bar */}

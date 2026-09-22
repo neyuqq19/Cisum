@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cisum - Xác thực tài khoản Google</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #07050a;
+      color: #ffffff;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      overflow: hidden;
+      position: relative;
+    }
+    .ambient-glow {
+      position: absolute;
+      width: 500px;
+      height: 500px;
+      background: radial-gradient(circle, rgba(250, 45, 72, 0.25) 0%, rgba(162, 59, 255, 0.15) 50%, transparent 70%);
+      filter: blur(80px);
+      z-index: 0;
+      pointer-events: none;
+    }
+    .auth-card {
+      position: relative;
+      z-index: 1;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      backdrop-filter: blur(40px);
+      -webkit-backdrop-filter: blur(40px);
+      border-radius: 24px;
+      padding: 40px;
+      max-width: 440px;
+      width: 90%;
+      text-align: center;
+      box-shadow: 0 30px 60px rgba(0, 0, 0, 0.6);
+    }
+    .logo {
+      width: 64px;
+      height: 64px;
+      border-radius: 16px;
+      margin-bottom: 20px;
+      box-shadow: 0 10px 25px rgba(250, 45, 72, 0.4);
+    }
+    h1 {
+      font-size: 22px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      letter-spacing: -0.5px;
+    }
+    p {
+      color: rgba(255, 255, 255, 0.65);
+      font-size: 14px;
+      line-height: 1.5;
+      margin-bottom: 28px;
+    }
+    .btn-google {
+      background: #ffffff;
+      color: #000000;
+      border: none;
+      border-radius: 14px;
+      padding: 14px 24px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      width: 100%;
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 15px rgba(255, 255, 255, 0.2);
+    }
+    .btn-google:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(255, 255, 255, 0.35);
+    }
+    .btn-google:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none;
+    }
+    .status-box {
+      margin-top: 20px;
+      font-size: 14px;
+      padding: 12px;
+      border-radius: 12px;
+      display: none;
+    }
+    .status-success {
+      display: block;
+      background: rgba(52, 199, 89, 0.15);
+      border: 1px solid rgba(52, 199, 89, 0.3);
+      color: #4cd964;
+    }
+    .status-error {
+      display: block;
+      background: rgba(255, 59, 48, 0.15);
+      border: 1px solid rgba(255, 59, 48, 0.3);
+      color: #ff3b30;
+    }
+  </style>
+</head>
+<body>
+  <div class="ambient-glow"></div>
+  <div class="auth-card">
+    <img src="/icons/icon-192.png" alt="Cisum" class="logo" onerror="this.src='/favicon.svg'" />
+    <h1>Đăng nhập Cisum Desktop</h1>
+    <p>Xác thực qua tài khoản Google để đồng bộ danh sách phát và bản nhạc của bạn trên mọi thiết bị.</p>
+
+    <button id="btn-login" class="btn-google">
+      <svg width="18" height="18" viewBox="0 0 18 18">
+        <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.616z"/>
+        <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.258c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332C2.438 15.983 5.482 18 9 18z"/>
+        <path fill="#FBBC05" d="M3.964 10.707c-.18-.54-.282-1.117-.282-1.707 0-.59.102-1.167.282-1.707V4.961H.957C.347 6.175 0 7.55 0 9s.347 2.825.957 4.039l3.007-2.332z"/>
+        <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0 5.482 0 2.438 2.017.957 4.961L3.964 7.293C4.672 5.166 6.656 3.58 9 3.58z"/>
+      </svg>
+      <span>Tiếp tục với Google</span>
+    </button>
+
+    <div id="status" class="status-box"></div>
+  </div>
+
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+    import { getAuth, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const callbackPort = urlParams.get('port');
+
+    const config = {
+      apiKey: "AIzaSyB63-9WCBlX5XowXq6AwyeIfmghb9QSn8s",
+      authDomain: "cisum-5707d.firebaseapp.com",
+      projectId: "cisum-5707d",
+      storageBucket: "cisum-5707d.firebasestorage.app",
+      messagingSenderId: "661447082751",
+      appId: "1:661447082751:web:3da7787870b826985482ca"
+    };
+
+    const app = initializeApp(config);
+    const auth = getAuth(app);
+    const btn = document.getElementById('btn-login');
+    const status = document.getElementById('status');
+
+    async function handleLogin() {
+      btn.disabled = true;
+      status.className = 'status-box';
+      status.innerText = '';
+
+      try {
+        const provider = new GoogleAuthProvider();
+        provider.addScope('openid');
+        provider.addScope('email');
+        provider.addScope('profile');
+        provider.setCustomParameters({ prompt: 'select_account' });
+
+        const result = await signInWithPopup(auth, provider);
+        const userJson = result.user.toJSON();
+        const idToken = await result.user.getIdToken();
+
+        status.className = 'status-box status-success';
+        status.innerHTML = '🎉 <b>Đăng nhập thành công!</b><br>Đang đồng bộ với ứng dụng Cisum Desktop...';
+
+        if (callbackPort) {
+          try {
+            await fetch(`http://127.0.0.1:${callbackPort}/callback`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                userJson: userJson,
+                apiKey: config.apiKey,
+                appName: auth.name || '[DEFAULT]',
+                uid: result.user.uid,
+                email: result.user.email,
+                displayName: result.user.displayName,
+                photoURL: result.user.photoURL,
+                idToken: idToken
+              })
+            });
+            status.innerHTML = '🎉 <b>Đăng nhập thành công!</b><br>Bạn có thể đóng tab này và quay lại Cisum Desktop.';
+            setTimeout(() => window.close(), 2000);
+          } catch (fetchErr) {
+            status.innerHTML = '✅ Đã xác thực thành công. Bạn có thể quay lại app Cisum.';
+          }
+        }
+      } catch (err) {
+        btn.disabled = false;
+        status.className = 'status-box status-error';
+        status.innerText = 'Lỗi: ' + (err.message || 'Không thể đăng nhập Google');
+      }
+    }
+
+    btn.addEventListener('click', handleLogin);
+
+    // Tự động kích hoạt sau 600ms khi trang mở trong trình duyệt
+    setTimeout(() => {
+      handleLogin();
+    }, 600);
+  </script>
+</body>
+</html>

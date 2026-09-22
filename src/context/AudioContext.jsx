@@ -1,13 +1,46 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
 
 const AudioContext = createContext(null);
 
+// Thuật toán xáo bài Fisher-Yates chuẩn (Uniform random distribution)
+const shuffleIndices = (arr) => {
+  const result = [...arr];
+  for (let i = result.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [result[i], result[j]] = [result[j], result[i]];
+  }
+  return result;
+};
+
+// Sinh một bộ bài shuffle mới gồm các index chưa phát (tránh lặp bài)
+const buildShuffleDeck = (queueLength, excludeIdx = -1, avoidFirstIdx = -1) => {
+  if (queueLength <= 0) return [];
+  const indices = [];
+  for (let i = 0; i < queueLength; i++) {
+    if (i !== excludeIdx) {
+      indices.push(i);
+    }
+  }
+  if (indices.length <= 1) return indices;
+
+  const shuffled = shuffleIndices(indices);
+  // Tránh để bài đầu tiên của vòng lặp mới trùng với bài vừa phát xong của vòng trước
+  if (avoidFirstIdx !== -1 && shuffled.length > 1 && shuffled[0] === avoidFirstIdx) {
+    const swapTarget = Math.floor(Math.random() * (shuffled.length - 1)) + 1;
+    [shuffled[0], shuffled[swapTarget]] = [shuffled[swapTarget], shuffled[0]];
+  }
+  return shuffled;
+};
+
 export function AudioProvider({ children }) {
-  const [player, setPlayer] = useState(null);
+  // Refs cho audio element và YouTube player (fallback)
+  const audioRef = useRef(null);
+  const ytPlayerRef = useRef(null);
   const [isPlayerReady, setIsPlayerReady] = useState(false);
-  
+  const [useNativeAudio, setUseNativeAudioState] = useState(true); // Ưu tiên native audio
+
   // Trạng thái phát nhạc
-  const [currentTrack, setCurrentTrack] = useState(null);
+  const [currentTrack, setCurrentTrackState] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
@@ -15,8 +48,8 @@ export function AudioProvider({ children }) {
   const [isMuted, setIsMuted] = useState(false);
 
   // Chế độ phát & Hàng đợi (Queue)
-  const [queue, setQueue] = useState([]);
-  const [currentIndex, setCurrentIndex] = useState(-1);
+  const [queue, setQueueState] = useState([]);
+  const [currentIndex, setCurrentIndexState] = useState(-1);
   const [isShuffle, setIsShuffle] = useState(false);
   const [repeatMode, setRepeatMode] = useState('off'); // 'off' | 'all' | 'one'
 
@@ -25,10 +58,132 @@ export function AudioProvider({ children }) {
   const [isVisualizerActive, setIsVisualizerActive] = useState(false);
 
   const progressIntervalRef = useRef(null);
+  const isHandlingTrackEndRef = useRef(false);
 
-  // 1. Tải và khởi tạo YouTube IFrame API
+  // Shuffle Deck & History Stack: giải quyết triệt để vấn đề lặp bài
+  const shuffleQueueRef = useRef([]); // Mảng index các bài còn lại chưa phát trong chu kỳ hiện tại
+  const historyStackRef = useRef([]); // Ngăn xếp lưu lịch sử index các bài đã phát (cho nút Previous)
+
+  // Refs luôn được cập nhật để tránh Stale Closure trong các Event Listener
+  const queueRef = useRef(queue);
+  const currentIndexRef = useRef(currentIndex);
+  const currentTrackRef = useRef(currentTrack);
+  const isShuffleRef = useRef(isShuffle);
+  const repeatModeRef = useRef(repeatMode);
+  const useNativeAudioRef = useRef(useNativeAudio);
+  const volumeRef = useRef(volume);
+  const isMutedRef = useRef(isMuted);
+
+  // Đồng bộ hóa State sang Ref ngay lập tức
+  const setQueue = (newQ) => {
+    queueRef.current = newQ;
+    setQueueState(newQ);
+  };
+
+  const setCurrentIndex = (newIdx) => {
+    currentIndexRef.current = newIdx;
+    setCurrentIndexState(newIdx);
+  };
+
+  const setCurrentTrack = (track) => {
+    currentTrackRef.current = track;
+    setCurrentTrackState(track);
+  };
+
+  const setUseNativeAudio = (val) => {
+    useNativeAudioRef.current = val;
+    setUseNativeAudioState(val);
+  };
+
+  useEffect(() => { queueRef.current = queue; }, [queue]);
+  useEffect(() => { currentIndexRef.current = currentIndex; }, [currentIndex]);
+  useEffect(() => { currentTrackRef.current = currentTrack; }, [currentTrack]);
+  useEffect(() => { isShuffleRef.current = isShuffle; }, [isShuffle]);
+  useEffect(() => { repeatModeRef.current = repeatMode; }, [repeatMode]);
+  useEffect(() => { useNativeAudioRef.current = useNativeAudio; }, [useNativeAudio]);
+  useEffect(() => { volumeRef.current = volume; }, [volume]);
+  useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
+
+  // Forward refs cho các hàm điều khiển để tránh stale closures
+  const playNextRef = useRef(null);
+  const playPreviousRef = useRef(null);
+  const togglePlayRef = useRef(null);
+  const seekRef = useRef(null);
+  const handleTrackEndedRef = useRef(null);
+
+  // === iOS AudioSession API - Đăng ký playback session ===
   useEffect(() => {
-    // Nếu script đã tồn tại thì không thêm lại
+    if (navigator.audioSession) {
+      navigator.audioSession.type = 'playback';
+    }
+  }, []);
+
+  // === 1. Khởi tạo Native Audio Element ===
+  useEffect(() => {
+    const audio = new Audio();
+    audio.preload = 'auto';
+    audio.volume = 0.8;
+    
+    // iOS-specific attributes
+    audio.setAttribute('playsinline', '');
+    audio.setAttribute('webkit-playsinline', '');
+    
+    audioRef.current = audio;
+
+    // Audio event listeners
+    audio.addEventListener('playing', () => {
+      setIsPlaying(true);
+      isHandlingTrackEndRef.current = false;
+    });
+
+    audio.addEventListener('pause', () => {
+      // Chỉ set pause nếu không đang trong quá trình chuyển bài
+      if (!isHandlingTrackEndRef.current) {
+        setIsPlaying(false);
+      }
+    });
+
+    audio.addEventListener('ended', () => {
+      handleTrackEndedRef.current?.();
+    });
+
+    audio.addEventListener('loadedmetadata', () => {
+      if (audio.duration && isFinite(audio.duration)) {
+        setDuration(audio.duration);
+      }
+    });
+
+    audio.addEventListener('error', (e) => {
+      console.warn('Native audio error, falling back to YouTube IFrame:', e);
+      // Fallback sang YouTube IFrame nếu native audio lỗi
+      const track = currentTrackRef.current;
+      if (track) {
+        const videoId = track.youtubeId || track.id;
+        setUseNativeAudio(false);
+        if (ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
+          try {
+            ytPlayerRef.current.loadVideoById(videoId);
+            ytPlayerRef.current.playVideo();
+            setIsPlaying(true);
+          } catch (ytErr) {
+            console.error('YouTube fallback play failed:', ytErr);
+          }
+        }
+      }
+      isHandlingTrackEndRef.current = false;
+    });
+
+    setIsPlayerReady(true);
+
+    return () => {
+      audio.pause();
+      audio.src = '';
+      audio.removeAttribute('src');
+    };
+  }, []);
+
+  // === 2. Khởi tạo YouTube IFrame Player (Fallback) ===
+  useEffect(() => {
     if (!window.YT) {
       const tag = document.createElement('script');
       tag.src = 'https://www.youtube.com/iframe_api';
@@ -49,6 +204,8 @@ export function AudioProvider({ children }) {
 
   const initYouTubePlayer = () => {
     try {
+      if (ytPlayerRef.current) return;
+
       const ytPlayer = new window.YT.Player('yt-player-container', {
         height: '140',
         width: '240',
@@ -58,23 +215,27 @@ export function AudioProvider({ children }) {
           disablekb: 1,
           fs: 0,
           modestbranding: 1,
-          playsinline: 1, // Bắt buộc để phát trên iOS không bị nhảy toàn màn hình video mặc định của Safari
+          playsinline: 1,
           rel: 0
         },
         events: {
           onReady: () => {
-            setPlayer(ytPlayer);
-            setIsPlayerReady(true);
-            ytPlayer.setVolume(80);
+            ytPlayerRef.current = ytPlayer;
+            ytPlayer.setVolume((volumeRef.current || 0.8) * 100);
           },
           onStateChange: (event) => {
-            // YT.PlayerState: ENDED = 0, PLAYING = 1, PAUSED = 2, BUFFERING = 3
-            if (event.data === window.YT.PlayerState.PLAYING) {
-              setIsPlaying(true);
-            } else if (event.data === window.YT.PlayerState.PAUSED) {
-              setIsPlaying(false);
-            } else if (event.data === window.YT.PlayerState.ENDED) {
-              handleTrackEnded();
+            // Chỉ xử lý khi đang dùng YouTube mode (Fallback)
+            if (!useNativeAudioRef.current) {
+              if (event.data === window.YT.PlayerState.PLAYING) {
+                setIsPlaying(true);
+                isHandlingTrackEndRef.current = false;
+              } else if (event.data === window.YT.PlayerState.PAUSED) {
+                if (!isHandlingTrackEndRef.current) {
+                  setIsPlaying(false);
+                }
+              } else if (event.data === window.YT.PlayerState.ENDED) {
+                handleTrackEndedRef.current?.();
+              }
             }
           }
         }
@@ -84,20 +245,40 @@ export function AudioProvider({ children }) {
     }
   };
 
-  // 2. Định kỳ cập nhật tiến trình phát nhạc & đồng bộ Lock Screen Scrubber
+  // === 3. Cập nhật tiến trình & Lock Screen ===
   useEffect(() => {
-    if (isPlaying && player && player.getCurrentTime) {
+    if (isPlaying) {
       progressIntervalRef.current = setInterval(() => {
         try {
-          const curr = player.getCurrentTime() || 0;
-          const dur = player.getDuration() || 0;
+          let curr, dur;
+
+          if (useNativeAudioRef.current && audioRef.current) {
+            // Kiểm tra an toàn: nếu audio đã kết thúc mà event 'ended' bị trình duyệt bỏ sót
+            if (audioRef.current.ended && !isHandlingTrackEndRef.current) {
+              handleTrackEndedRef.current?.();
+              return;
+            }
+
+            curr = audioRef.current.currentTime || 0;
+            dur = audioRef.current.duration || 0;
+          } else if (ytPlayerRef.current && ytPlayerRef.current.getCurrentTime) {
+            try {
+              curr = ytPlayerRef.current.getCurrentTime() || 0;
+              dur = ytPlayerRef.current.getDuration() || 0;
+            } catch (e) {
+              return;
+            }
+          } else {
+            return;
+          }
+
           setCurrentTime(curr);
-          if (dur > 0 && dur !== duration) {
+          if (dur > 0 && isFinite(dur) && dur !== duration) {
             setDuration(dur);
           }
 
-          // Cập nhật vị trí thanh tiến trình trên Lock Screen iOS
-          if ('mediaSession' in navigator && dur > 0) {
+          // Cập nhật Lock Screen scrubber
+          if ('mediaSession' in navigator && dur > 0 && isFinite(dur)) {
             try {
               navigator.mediaSession.setPositionState({
                 duration: dur,
@@ -106,9 +287,7 @@ export function AudioProvider({ children }) {
               });
             } catch (posErr) {}
           }
-        } catch (e) {
-          // ignore transient errors
-        }
+        } catch (e) {}
       }, 500);
     } else {
       if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
@@ -117,16 +296,16 @@ export function AudioProvider({ children }) {
     return () => {
       if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
     };
-  }, [isPlaying, player, duration]);
+  }, [isPlaying, duration]);
 
-  // Đồng bộ trạng thái Play / Pause với Media Session
+  // Đồng bộ playbackState với Media Session
   useEffect(() => {
     if ('mediaSession' in navigator) {
       navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
     }
   }, [isPlaying]);
 
-  // 3. Đồng bộ Media Session API (iOS Lock Screen, Control Center, AirPods)
+  // === 4. Media Session API (iOS Lock Screen, Control Center, AirPods) ===
   useEffect(() => {
     if (!currentTrack) return;
 
@@ -142,199 +321,464 @@ export function AudioProvider({ children }) {
       });
 
       navigator.mediaSession.setActionHandler('play', () => {
-        if (player && player.playVideo) {
-          player.playVideo();
-          setIsPlaying(true);
-        }
+        togglePlayRef.current?.();
       });
 
       navigator.mediaSession.setActionHandler('pause', () => {
-        if (player && player.pauseVideo) {
-          player.pauseVideo();
-          setIsPlaying(false);
-        }
+        togglePlayRef.current?.();
       });
 
-      navigator.mediaSession.setActionHandler('previoustrack', () => playPrevious());
-      navigator.mediaSession.setActionHandler('nexttrack', () => playNext());
+      navigator.mediaSession.setActionHandler('previoustrack', () => {
+        playPreviousRef.current?.();
+      });
+
+      navigator.mediaSession.setActionHandler('nexttrack', () => {
+        playNextRef.current?.();
+      });
+
+      // Gỡ bỏ hoàn toàn action tua 10s/15s để iOS Lock Screen & Android notification bắt buộc hiển thị nút Previous / Next track
+      try {
+        navigator.mediaSession.setActionHandler('seekforward', null);
+      } catch (e) {}
+      try {
+        navigator.mediaSession.setActionHandler('seekbackward', null);
+      } catch (e) {}
+
       navigator.mediaSession.setActionHandler('seekto', (details) => {
         if (details.seekTime !== undefined) {
-          seek(details.seekTime);
+          seekRef.current?.(details.seekTime);
         }
       });
     }
-  }, [currentTrack, player]);
+  }, [currentTrack]);
 
-  // Khi một bài hát kết thúc
-  const handleTrackEnded = () => {
-    if (repeatMode === 'one') {
-      if (player && player.seekTo) {
-        player.seekTo(0, true);
-        player.playVideo();
-      }
-    } else {
-      playNext();
-    }
-  };
-
-  // Phát một bài hát cụ thể (hỗ trợ tự động match YouTube nếu là bài hát nhập từ Spotify)
-  const playTrack = async (track, trackList = null) => {
+  // === 5. Phát bài hát - Ưu tiên Native Audio, fallback YouTube ===
+  const playTrack = async (track, trackList = null, specificIndex = null, keepShuffleDeck = false) => {
     if (!track) return;
     
+    isHandlingTrackEndRef.current = true;
     let activeTrack = { ...track };
 
-    // Nếu bài hát là từ Spotify và chưa có YouTube video ID, tự động tìm kiếm trên YouTube
-    if (activeTrack.isSpotify && (!activeTrack.youtubeId || activeTrack.id.startsWith('sp-'))) {
-      try {
-        const query = activeTrack.query || `${activeTrack.title} ${activeTrack.artist}`;
-        const matchRes = await fetch(`/api/match-youtube?q=${encodeURIComponent(query)}`);
-        if (matchRes.ok) {
-          const ytData = await matchRes.json();
-          activeTrack.youtubeId = ytData.id;
-          activeTrack.id = ytData.id; // Chuyển sang YouTube ID để player tải
-          if (ytData.thumbnail) activeTrack.thumbnail = ytData.thumbnail;
-          if (ytData.duration) activeTrack.duration = ytData.duration;
+    // Nếu là bài Spotify, tìm YouTube match nếu chưa có youtubeId
+    if (activeTrack.isSpotify && (!activeTrack.youtubeId || (typeof activeTrack.id === 'string' && activeTrack.id.startsWith('sp-')))) {
+      if (!activeTrack.youtubeId) {
+        try {
+          const query = activeTrack.query || `${activeTrack.title} ${activeTrack.artist}`;
+          const matchRes = await fetch(`/api/match-youtube?q=${encodeURIComponent(query)}`);
+          if (matchRes.ok) {
+            const ytData = await matchRes.json();
+            activeTrack.youtubeId = ytData.id;
+            // Không ghi đè activeTrack.id để giữ ID gốc của playlist và thư viện
+            if (ytData.thumbnail && !activeTrack.thumbnail) activeTrack.thumbnail = ytData.thumbnail;
+            if (ytData.duration && !activeTrack.duration) activeTrack.duration = ytData.duration;
+          }
+        } catch (err) {
+          console.warn('Không thể match YouTube tự động:', err);
         }
-      } catch (err) {
-        console.warn('Không thể match YouTube tự động:', err);
       }
     }
 
-    let newQueue = queue;
-    let newIdx = currentIndex;
+    // Cập nhật queue & currentIndex một cách an toàn
+    let newQueue;
+    let newIdx;
 
-    if (trackList && trackList.length > 0) {
+    if (specificIndex !== null && specificIndex !== undefined) {
+      newQueue = trackList && trackList.length > 0 ? [...trackList] : [...(queueRef.current || [])];
+      newIdx = specificIndex;
+      if (newIdx >= 0 && newIdx < newQueue.length) {
+        newQueue[newIdx] = { ...newQueue[newIdx], ...activeTrack };
+      }
+    } else if (trackList && trackList.length > 0) {
       newQueue = [...trackList];
-      newIdx = newQueue.findIndex(t => t.title === activeTrack.title);
-      if (newIdx >= 0) newQueue[newIdx] = activeTrack;
-      setQueue(newQueue);
-      setCurrentIndex(newIdx >= 0 ? newIdx : 0);
-    } else if (!queue.some(t => t.id === activeTrack.id)) {
-      newQueue = [...queue, activeTrack];
-      newIdx = newQueue.length - 1;
-      setQueue(newQueue);
-      setCurrentIndex(newIdx);
+      newIdx = newQueue.findIndex(t => t.id === activeTrack.id || (t.title === activeTrack.title && t.artist === activeTrack.artist));
+      if (newIdx >= 0) {
+        newQueue[newIdx] = { ...newQueue[newIdx], ...activeTrack };
+      } else {
+        newIdx = 0;
+      }
     } else {
-      newIdx = queue.findIndex(t => t.id === activeTrack.id);
-      setCurrentIndex(newIdx);
+      const currQ = queueRef.current || [];
+      const foundIdx = currQ.findIndex(t => t.id === activeTrack.id || (t.title === activeTrack.title && t.artist === activeTrack.artist));
+      if (foundIdx >= 0) {
+        newQueue = [...currQ];
+        newQueue[foundIdx] = { ...newQueue[foundIdx], ...activeTrack };
+        newIdx = foundIdx;
+      } else {
+        newQueue = [...currQ, activeTrack];
+        newIdx = newQueue.length - 1;
+      }
     }
 
+    setQueue(newQueue);
+    setCurrentIndex(newIdx);
     setCurrentTrack(activeTrack);
     setCurrentTime(0);
     setDuration(activeTrack.duration || 0);
 
-    if (player && player.loadVideoById) {
-      player.loadVideoById(activeTrack.id);
-      player.playVideo();
-      setIsPlaying(true);
-    }
-  };
-
-  // Tạm dừng / Phát tiếp
-  const togglePlay = () => {
-    if (!player || !currentTrack) return;
-    if (isPlaying) {
-      player.pauseVideo();
-      setIsPlaying(false);
-    } else {
-      player.playVideo();
-      setIsPlaying(true);
-    }
-  };
-
-  // Chuyển bài kế tiếp
-  const playNext = () => {
-    if (queue.length === 0) return;
-
-    let nextIdx = currentIndex + 1;
-    if (isShuffle) {
-      nextIdx = Math.floor(Math.random() * queue.length);
-    } else if (nextIdx >= queue.length) {
-      if (repeatMode === 'all') {
-        nextIdx = 0;
+    // Đồng bộ Shuffle Deck & History nếu đây là bài do người dùng chủ động chọn
+    if (!keepShuffleDeck) {
+      if (isShuffleRef.current) {
+        historyStackRef.current = [];
+        shuffleQueueRef.current = buildShuffleDeck(newQueue.length, newIdx);
       } else {
-        setIsPlaying(false);
-        return;
+        historyStackRef.current = [];
+        shuffleQueueRef.current = [];
       }
     }
 
-    const nextTrack = queue[nextIdx];
-    if (nextTrack) {
-      setCurrentIndex(nextIdx);
-      playTrack(nextTrack);
+    // Dừng cả 2 player trước khi phát bài mới
+    if (audioRef.current) {
+      audioRef.current.pause();
     }
+    if (ytPlayerRef.current && ytPlayerRef.current.pauseVideo) {
+      try { ytPlayerRef.current.pauseVideo(); } catch(e) {}
+    }
+
+    const videoId = activeTrack.youtubeId || activeTrack.id;
+
+    // Fallback sang YouTube IFrame
+    const startYouTubeFallback = () => {
+      setUseNativeAudio(false);
+      if (ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
+        ytPlayerRef.current.loadVideoById(videoId);
+        ytPlayerRef.current.playVideo();
+        setIsPlaying(true);
+      }
+      isHandlingTrackEndRef.current = false;
+    };
+
+    // Thử native audio trước (cho background play trên iOS)
+    try {
+      const streamUrl = `/api/stream?id=${videoId}`;
+      const audio = audioRef.current;
+      if (audio) {
+        audio.src = streamUrl;
+        setUseNativeAudio(true);
+        const playPromise = audio.play();
+        if (playPromise !== undefined) {
+          await playPromise;
+        }
+        setIsPlaying(true);
+        isHandlingTrackEndRef.current = false;
+        return;
+      }
+    } catch (nativeErr) {
+      console.warn('Native audio play error, falling back to YouTube IFrame:', nativeErr?.message || nativeErr);
+    }
+
+    startYouTubeFallback();
   };
 
+  // Chuyển bài kế tiếp
+  const playNext = useCallback(() => {
+    const currentQueue = queueRef.current;
+    const currentIdx = currentIndexRef.current;
+    const currentRepeat = repeatModeRef.current;
+    const currentShuffle = isShuffleRef.current;
+
+    if (!currentQueue || currentQueue.length === 0) {
+      isHandlingTrackEndRef.current = false;
+      return;
+    }
+
+    let nextIdx = -1;
+
+    if (currentShuffle) {
+      if (currentQueue.length <= 1) {
+        if (currentRepeat === 'all') {
+          nextIdx = 0;
+        } else {
+          setIsPlaying(false);
+          isHandlingTrackEndRef.current = false;
+          if (audioRef.current) audioRef.current.pause();
+          if (ytPlayerRef.current && ytPlayerRef.current.pauseVideo) {
+            try { ytPlayerRef.current.pauseVideo(); } catch (e) {}
+          }
+          return;
+        }
+      } else {
+        // Lưu index bài hiện tại vào stack lịch sử để có thể lùi bài bằng nút Previous
+        if (currentIdx >= 0) {
+          historyStackRef.current.push(currentIdx);
+        }
+
+        // Nếu deck shuffle đã phát hết toàn bộ bài trong danh sách
+        if (shuffleQueueRef.current.length === 0) {
+          if (currentRepeat === 'all') {
+            // Khởi tạo lượt xáo mới cho chu kỳ tiếp theo, đảm bảo bài đầu không trùng bài vừa kết thúc
+            shuffleQueueRef.current = buildShuffleDeck(currentQueue.length, currentIdx, currentIdx);
+          } else {
+            // Đã phát hết danh sách và không bật lặp lại -> dừng phát
+            setIsPlaying(false);
+            isHandlingTrackEndRef.current = false;
+            if (audioRef.current) audioRef.current.pause();
+            if (ytPlayerRef.current && ytPlayerRef.current.pauseVideo) {
+              try { ytPlayerRef.current.pauseVideo(); } catch (e) {}
+            }
+            return;
+          }
+        }
+
+        nextIdx = shuffleQueueRef.current.shift();
+      }
+    } else {
+      nextIdx = currentIdx + 1;
+      if (nextIdx >= currentQueue.length) {
+        if (currentRepeat === 'all') {
+          nextIdx = 0;
+        } else {
+          // Hết danh sách phát và không bật lặp lại
+          setIsPlaying(false);
+          isHandlingTrackEndRef.current = false;
+          if (audioRef.current) audioRef.current.pause();
+          if (ytPlayerRef.current && ytPlayerRef.current.pauseVideo) {
+            try { ytPlayerRef.current.pauseVideo(); } catch (e) {}
+          }
+          return;
+        }
+      }
+    }
+
+    const nextTrack = currentQueue[nextIdx];
+    if (nextTrack) {
+      playTrack(nextTrack, currentQueue, nextIdx, true);
+    } else {
+      isHandlingTrackEndRef.current = false;
+    }
+  }, []);
+
   // Chuyển về bài trước đó
-  const playPrevious = () => {
-    if (currentTime > 4) {
-      // Nếu đã phát quá 4 giây, tua lại từ đầu
+  const playPrevious = useCallback(() => {
+    const currentAudio = audioRef.current;
+    const currentYt = ytPlayerRef.current;
+    const isNative = useNativeAudioRef.current;
+
+    let currentSec = 0;
+    if (isNative && currentAudio) {
+      currentSec = currentAudio.currentTime || 0;
+    } else if (currentYt && currentYt.getCurrentTime) {
+      try { currentSec = currentYt.getCurrentTime() || 0; } catch (e) {}
+    }
+
+    // Nếu bài đang phát quá 3s thì tua lại về đầu bài
+    if (currentSec > 3) {
       seek(0);
       return;
     }
 
-    if (queue.length === 0) return;
-    let prevIdx = currentIndex - 1;
-    if (prevIdx < 0) {
-      prevIdx = queue.length - 1;
+    const currentQueue = queueRef.current;
+    const currentIdx = currentIndexRef.current;
+    const currentShuffle = isShuffleRef.current;
+
+    if (!currentQueue || currentQueue.length === 0) return;
+
+    let prevIdx = -1;
+
+    if (currentShuffle && historyStackRef.current.length > 0) {
+      // Lấy bài vừa nghe từ stack lịch sử shuffle
+      prevIdx = historyStackRef.current.pop();
+      // Đưa bài hiện tại lại đầu deck shuffle để nếu bấm Next sẽ quay lại bài này
+      if (currentIdx >= 0) {
+        shuffleQueueRef.current.unshift(currentIdx);
+      }
+    } else {
+      prevIdx = currentIdx - 1;
+      if (prevIdx < 0) {
+        prevIdx = currentQueue.length - 1;
+      }
     }
 
-    const prevTrack = queue[prevIdx];
+    const prevTrack = currentQueue[prevIdx];
     if (prevTrack) {
-      setCurrentIndex(prevIdx);
-      playTrack(prevTrack);
+      playTrack(prevTrack, currentQueue, prevIdx, true);
+    }
+  }, []);
+
+  // Xử lý khi hết bài
+  const handleTrackEnded = useCallback(() => {
+    if (isHandlingTrackEndRef.current) return;
+    isHandlingTrackEndRef.current = true;
+
+    const currentRepeat = repeatModeRef.current;
+    if (currentRepeat === 'one') {
+      const isNative = useNativeAudioRef.current;
+      if (isNative && audioRef.current) {
+        audioRef.current.currentTime = 0;
+        audioRef.current.play().then(() => {
+          isHandlingTrackEndRef.current = false;
+        }).catch(() => {
+          isHandlingTrackEndRef.current = false;
+        });
+      } else if (ytPlayerRef.current && ytPlayerRef.current.seekTo) {
+        try {
+          ytPlayerRef.current.seekTo(0, true);
+          ytPlayerRef.current.playVideo();
+        } catch (e) {}
+        isHandlingTrackEndRef.current = false;
+      } else {
+        isHandlingTrackEndRef.current = false;
+      }
+    } else {
+      playNext();
+    }
+  }, [playNext]);
+
+  // Cập nhật forward refs
+  useEffect(() => { playNextRef.current = playNext; }, [playNext]);
+  useEffect(() => { playPreviousRef.current = playPrevious; }, [playPrevious]);
+  useEffect(() => { handleTrackEndedRef.current = handleTrackEnded; }, [handleTrackEnded]);
+
+  // Tạm dừng / Phát tiếp
+  const togglePlay = () => {
+    if (!currentTrackRef.current) return;
+
+    if (isPlaying) {
+      if (useNativeAudioRef.current && audioRef.current) {
+        audioRef.current.pause();
+      } else if (ytPlayerRef.current && ytPlayerRef.current.pauseVideo) {
+        try { ytPlayerRef.current.pauseVideo(); } catch (e) {}
+      }
+      setIsPlaying(false);
+    } else {
+      if (useNativeAudioRef.current && audioRef.current) {
+        audioRef.current.play().catch(() => {});
+      } else if (ytPlayerRef.current && ytPlayerRef.current.playVideo) {
+        try { ytPlayerRef.current.playVideo(); } catch (e) {}
+      }
+      setIsPlaying(true);
     }
   };
+  useEffect(() => { togglePlayRef.current = togglePlay; }, [togglePlay, isPlaying]);
 
   // Tua đến vị trí cụ thể
   const seek = (timeInSeconds) => {
-    if (player && player.seekTo) {
-      player.seekTo(timeInSeconds, true);
+    if (useNativeAudioRef.current && audioRef.current) {
+      audioRef.current.currentTime = timeInSeconds;
       setCurrentTime(timeInSeconds);
+    } else if (ytPlayerRef.current && ytPlayerRef.current.seekTo) {
+      try {
+        ytPlayerRef.current.seekTo(timeInSeconds, true);
+        setCurrentTime(timeInSeconds);
+      } catch (e) {}
     }
   };
+  useEffect(() => { seekRef.current = seek; }, [seek]);
+
+  // === Electron Desktop Integration (Khay hệ thống & Phím tắt Media toàn hệ thống) ===
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.electronAPI?.onMediaControl) {
+      const cleanup = window.electronAPI.onMediaControl((action) => {
+        if (action === 'toggle-play') {
+          togglePlayRef.current?.();
+        } else if (action === 'next') {
+          playNextRef.current?.();
+        } else if (action === 'prev') {
+          playPreviousRef.current?.();
+        }
+      });
+      return cleanup;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.electronAPI?.sendPlaybackState) {
+      window.electronAPI.sendPlaybackState({
+        isPlaying,
+        title: currentTrack?.title || '',
+        artist: currentTrack?.artist || ''
+      });
+    }
+  }, [isPlaying, currentTrack]);
 
   // Đổi âm lượng (0.0 đến 1.0)
   const setVolume = (newVol) => {
     const val = Math.max(0, Math.min(1, newVol));
     setVolumeState(val);
-    if (player && player.setVolume) {
-      player.setVolume(val * 100);
+    volumeRef.current = val;
+
+    if (audioRef.current) {
+      audioRef.current.volume = val;
     }
+    if (ytPlayerRef.current && ytPlayerRef.current.setVolume) {
+      try {
+        ytPlayerRef.current.setVolume(val * 100);
+      } catch (e) {}
+    }
+
     if (val === 0) {
       setIsMuted(true);
+      isMutedRef.current = true;
     } else {
       setIsMuted(false);
+      isMutedRef.current = false;
     }
   };
 
   // Tắt / Bật tiếng
   const toggleMute = () => {
-    if (isMuted) {
+    if (isMutedRef.current) {
       setIsMuted(false);
-      if (player && player.unMute) {
-        player.unMute();
-        player.setVolume(volume * 100);
+      isMutedRef.current = false;
+      if (audioRef.current) audioRef.current.muted = false;
+      if (ytPlayerRef.current && ytPlayerRef.current.unMute) {
+        try {
+          ytPlayerRef.current.unMute();
+          ytPlayerRef.current.setVolume((volumeRef.current || 0.8) * 100);
+        } catch (e) {}
       }
     } else {
       setIsMuted(true);
-      if (player && player.mute) {
-        player.mute();
+      isMutedRef.current = true;
+      if (audioRef.current) audioRef.current.muted = true;
+      if (ytPlayerRef.current && ytPlayerRef.current.mute) {
+        try {
+          ytPlayerRef.current.mute();
+        } catch (e) {}
       }
     }
   };
 
-  // Bật / Tắt Shuffle
+  // Bật / Tắt Shuffle thông minh
+  const setShuffleMode = (enabled) => {
+    setIsShuffle(enabled);
+    isShuffleRef.current = enabled;
+    if (enabled) {
+      const q = queueRef.current || [];
+      const idx = currentIndexRef.current;
+      historyStackRef.current = [];
+      shuffleQueueRef.current = buildShuffleDeck(q.length, idx);
+    } else {
+      historyStackRef.current = [];
+      shuffleQueueRef.current = [];
+    }
+  };
+
   const toggleShuffle = () => {
-    setIsShuffle(prev => !prev);
+    setIsShuffle(prev => {
+      const next = !prev;
+      isShuffleRef.current = next;
+      if (next) {
+        const q = queueRef.current || [];
+        const idx = currentIndexRef.current;
+        historyStackRef.current = [];
+        shuffleQueueRef.current = buildShuffleDeck(q.length, idx);
+      } else {
+        historyStackRef.current = [];
+        shuffleQueueRef.current = [];
+      }
+      return next;
+    });
   };
 
   // Đổi chế độ lặp lại: off -> all -> one -> off
   const toggleRepeat = () => {
     setRepeatMode(prev => {
-      if (prev === 'off') return 'all';
-      if (prev === 'all') return 'one';
-      return 'off';
+      let next = 'off';
+      if (prev === 'off') next = 'all';
+      else if (prev === 'all') next = 'one';
+      else next = 'off';
+      repeatModeRef.current = next;
+      return next;
     });
   };
 
@@ -370,13 +814,15 @@ export function AudioProvider({ children }) {
       setVolume,
       toggleMute,
       toggleShuffle,
+      setShuffleMode,
+      setIsShuffle: setShuffleMode,
       toggleRepeat,
       formatTime,
       setQueue
     }}>
       {children}
 
-      {/* YouTube Iframe Player Container */}
+      {/* YouTube Iframe Player Container (Fallback khi native audio không khả dụng) */}
       <div 
         id="yt-player-wrapper" 
         style={{

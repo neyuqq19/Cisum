@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { execSync } from 'child_process';
 
 function parseDurationStr(str) {
   if (!str) return 210;
@@ -216,6 +217,81 @@ function musicApiPlugin() {
   return {
     name: 'music-api-plugin',
     configureServer(server) {
+      // === Audio Stream Proxy cho iOS Background Play ===
+      const streamUrlCache = new Map();
+      const STREAM_CACHE_TTL = 30 * 60 * 1000;
+
+      server.middlewares.use('/api/stream', async (req, res) => {
+        try {
+          const url = new URL(req.url, `http://${req.headers.host}`);
+          const videoId = url.searchParams.get('id');
+
+          if (!videoId) {
+            res.statusCode = 400;
+            res.setHeader('Content-Type', 'application/json');
+            return res.end(JSON.stringify({ error: 'Missing video ID' }));
+          }
+
+          // Check cache
+          let audioUrl;
+          const cached = streamUrlCache.get(videoId);
+          if (cached && Date.now() - cached.timestamp < STREAM_CACHE_TTL) {
+            audioUrl = cached.url;
+          } else {
+            // Extract audio URL via yt-dlp (prefer AAC/m4a format 140 for iOS Safari & Android support)
+            audioUrl = execSync(
+              `yt-dlp -f "ba[ext=m4a]/140/ba" --get-url "https://www.youtube.com/watch?v=${videoId}"`,
+              { encoding: 'utf-8', timeout: 15000 }
+            ).trim();
+
+            if (!audioUrl || !audioUrl.startsWith('http')) {
+              throw new Error('yt-dlp returned invalid URL');
+            }
+            streamUrlCache.set(videoId, { url: audioUrl, timestamp: Date.now() });
+          }
+
+          // Proxy audio stream with Range support
+          const fetchHeaders = {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+          };
+          if (req.headers.range) {
+            fetchHeaders['Range'] = req.headers.range;
+          }
+
+          const audioRes = await fetch(audioUrl, { headers: fetchHeaders });
+
+          res.statusCode = audioRes.status;
+          res.setHeader('Content-Type', audioRes.headers.get('content-type') || 'audio/mp4');
+          res.setHeader('Accept-Ranges', 'bytes');
+          res.setHeader('Access-Control-Allow-Origin', '*');
+          res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges');
+          res.setHeader('Cache-Control', 'public, max-age=3600');
+
+          const cl = audioRes.headers.get('content-length');
+          const cr = audioRes.headers.get('content-range');
+          if (cl) res.setHeader('Content-Length', cl);
+          if (cr) res.setHeader('Content-Range', cr);
+
+          // Pipe stream
+          const reader = audioRes.body.getReader();
+          try {
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              res.write(Buffer.from(value));
+            }
+          } catch (e) { /* client disconnected */ }
+          res.end();
+        } catch (err) {
+          console.error('Audio stream error:', err.message);
+          if (!res.headersSent) {
+            res.statusCode = 500;
+            res.setHeader('Content-Type', 'application/json');
+            res.end(JSON.stringify({ error: err.message }));
+          }
+        }
+      });
+
       // 1. Endpoint tìm kiếm bài hát trên YouTube: /api/search?q=...
       server.middlewares.use('/api/search', async (req, res) => {
         try {

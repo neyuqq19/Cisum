@@ -6,7 +6,7 @@ import { Play, Pause, Shuffle, Heart, Trash2, Plus, Clock, Music2, Search } from
 
 export default function PlaylistView({ playlistId, onOpenPasteModal }) {
   const { playlists, allTracks, deletePlaylist, setActiveView } = useLibrary();
-  const { currentTrack, isPlaying, playTrack, togglePlay } = useAudio();
+  const { currentTrack, isPlaying, playTrack, togglePlay, setShuffleMode } = useAudio();
 
   const playlist = playlists.find(p => p.id === playlistId);
   if (!playlist) {
@@ -35,8 +35,9 @@ export default function PlaylistView({ playlistId, onOpenPasteModal }) {
 
   const handleShufflePlay = () => {
     if (playlistTracks.length === 0) return;
-    const shuffled = [...playlistTracks].sort(() => Math.random() - 0.5);
-    playTrack(shuffled[0], shuffled);
+    setShuffleMode(true);
+    const startIdx = Math.floor(Math.random() * playlistTracks.length);
+    playTrack(playlistTracks[startIdx], playlistTracks, startIdx);
   };
 
   const isLikedPlaylist = playlist.id === 'liked-songs';
