@@ -13,6 +13,11 @@ if (!gotTheLock) {
   app.quit();
 }
 
+// Bật các cờ Chromium ngăn chặn đóng băng/throttle khi thu nhỏ hoặc ẩn xuống khay hệ thống
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+
 let mainWindow = null;
 let tray = null;
 let isQuitting = false;
@@ -153,7 +158,8 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true,
-      webSecurity: false // Cho phép stream mượt mà
+      webSecurity: false, // Cho phép stream mượt mà
+      backgroundThrottling: false // QUAN TRỌNG: Không bị ngắt audio hay timer khi ẩn xuống khay hoặc thu nhỏ
     }
   });
 

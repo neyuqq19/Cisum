@@ -64,6 +64,10 @@ export function AudioProvider({ children }) {
   const shuffleQueueRef = useRef([]); // Mảng index các bài còn lại chưa phát trong chu kỳ hiện tại
   const historyStackRef = useRef([]); // Ngăn xếp lưu lịch sử index các bài đã phát (cho nút Previous)
 
+  // Quản lý trạng thái chạy ngầm & phân biệt người dùng chủ động Pause hay do hệ thống
+  const isPlayingRef = useRef(isPlaying);
+  const isUserPausedRef = useRef(false);
+
   // Refs luôn được cập nhật để tránh Stale Closure trong các Event Listener
   const queueRef = useRef(queue);
   const currentIndexRef = useRef(currentIndex);
@@ -103,6 +107,7 @@ export function AudioProvider({ children }) {
   useEffect(() => { useNativeAudioRef.current = useNativeAudio; }, [useNativeAudio]);
   useEffect(() => { volumeRef.current = volume; }, [volume]);
   useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
+  useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
 
   // Forward refs cho các hàm điều khiển để tránh stale closures
   const playNextRef = useRef(null);
@@ -139,7 +144,12 @@ export function AudioProvider({ children }) {
     audio.addEventListener('pause', () => {
       // Chỉ set pause nếu không đang trong quá trình chuyển bài
       if (!isHandlingTrackEndRef.current) {
-        setIsPlaying(false);
+        // Nếu hệ điều hành/trình duyệt tự pause ngầm khi thu nhỏ mà người dùng không bấm Pause
+        if (document.visibilityState === 'hidden' && !isUserPausedRef.current && isPlayingRef.current) {
+          audio.play().catch(() => {});
+        } else {
+          setIsPlaying(false);
+        }
       }
     });
 
@@ -230,7 +240,12 @@ export function AudioProvider({ children }) {
                 setIsPlaying(true);
                 isHandlingTrackEndRef.current = false;
               } else if (event.data === window.YT.PlayerState.PAUSED) {
-                if (!isHandlingTrackEndRef.current) {
+                // Tự động duy trì phát nhạc ngầm nếu YouTube tự dừng khi ẩn cửa sổ/thu nhỏ
+                if (document.visibilityState === 'hidden' && !isUserPausedRef.current && isPlayingRef.current) {
+                  try {
+                    ytPlayer.playVideo();
+                  } catch (e) {}
+                } else if (!isHandlingTrackEndRef.current) {
                   setIsPlaying(false);
                 }
               } else if (event.data === window.YT.PlayerState.ENDED) {
@@ -305,6 +320,38 @@ export function AudioProvider({ children }) {
     }
   }, [isPlaying]);
 
+  // === Tự động duy trì phát nhạc ngầm khi thu nhỏ cửa sổ / chuyển app trên Desktop & Mobile ===
+  useEffect(() => {
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        // Cửa sổ bị thu nhỏ hoặc chuyển tab ngầm
+        if (isPlayingRef.current && !isUserPausedRef.current) {
+          if (useNativeAudioRef.current && audioRef.current && audioRef.current.paused) {
+            audioRef.current.play().catch(() => {});
+          } else if (!useNativeAudioRef.current && ytPlayerRef.current?.playVideo) {
+            try { ytPlayerRef.current.playVideo(); } catch (e) {}
+          }
+        }
+      } else {
+        // Cửa sổ được mở lại
+        if (isPlayingRef.current && !isUserPausedRef.current) {
+          if (useNativeAudioRef.current && audioRef.current && audioRef.current.paused) {
+            audioRef.current.play().catch(() => {});
+          } else if (!useNativeAudioRef.current && ytPlayerRef.current?.getPlayerState) {
+            try {
+              if (ytPlayerRef.current.getPlayerState() !== 1) {
+                ytPlayerRef.current.playVideo();
+              }
+            } catch (e) {}
+          }
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, []);
+
   // === 4. Media Session API (iOS Lock Screen, Control Center, AirPods) ===
   useEffect(() => {
     if (!currentTrack) return;
@@ -356,6 +403,7 @@ export function AudioProvider({ children }) {
   const playTrack = async (track, trackList = null, specificIndex = null, keepShuffleDeck = false) => {
     if (!track) return;
     
+    isUserPausedRef.current = false;
     isHandlingTrackEndRef.current = true;
     let activeTrack = { ...track };
 
@@ -471,6 +519,7 @@ export function AudioProvider({ children }) {
 
   // Chuyển bài kế tiếp
   const playNext = useCallback(() => {
+    isUserPausedRef.current = false;
     const currentQueue = queueRef.current;
     const currentIdx = currentIndexRef.current;
     const currentRepeat = repeatModeRef.current;
@@ -549,6 +598,7 @@ export function AudioProvider({ children }) {
 
   // Chuyển về bài trước đó
   const playPrevious = useCallback(() => {
+    isUserPausedRef.current = false;
     const currentAudio = audioRef.current;
     const currentYt = ytPlayerRef.current;
     const isNative = useNativeAudioRef.current;
@@ -633,6 +683,7 @@ export function AudioProvider({ children }) {
     if (!currentTrackRef.current) return;
 
     if (isPlaying) {
+      isUserPausedRef.current = true; // Người dùng chủ động bấm tạm dừng
       if (useNativeAudioRef.current && audioRef.current) {
         audioRef.current.pause();
       } else if (ytPlayerRef.current && ytPlayerRef.current.pauseVideo) {
@@ -640,6 +691,7 @@ export function AudioProvider({ children }) {
       }
       setIsPlaying(false);
     } else {
+      isUserPausedRef.current = false; // Người dùng chủ động bấm tiếp tục
       if (useNativeAudioRef.current && audioRef.current) {
         audioRef.current.play().catch(() => {});
       } else if (ytPlayerRef.current && ytPlayerRef.current.playVideo) {
@@ -827,13 +879,14 @@ export function AudioProvider({ children }) {
         id="yt-player-wrapper" 
         style={{
           position: 'fixed',
-          bottom: 0,
-          right: 0,
+          bottom: '-140px',
+          right: '-240px',
           width: '240px',
           height: '140px',
-          opacity: 0.001,
+          opacity: 0.99,
           pointerEvents: 'none',
-          zIndex: -9999,
+          zIndex: 1,
+          clipPath: 'polygon(0 0, 0 0, 0 0, 0 0)',
           overflow: 'hidden'
         }}
       >
