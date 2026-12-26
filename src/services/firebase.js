@@ -1,4 +1,6 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
+import { Browser } from '@capacitor/browser';
+import { isNativeIOS } from './nativeAudio';
 import { 
   getAuth, 
   GoogleAuthProvider, 
@@ -158,6 +160,39 @@ export async function saveUserSessionToPersistence(apiKey, appName, userJson) {
   }
 }
 
+const IOS_AUTH_STATE_KEY = 'cisum_ios_oauth_state';
+
+export async function completeNativeGoogleAuth(callbackUrl) {
+  if (!callbackUrl || !callbackUrl.startsWith('cisum://auth')) return false;
+
+  const instances = initFirebase();
+  if (!instances?.auth) throw new Error('Firebase chưa được cấu hình');
+
+  const parsed = new URL(callbackUrl);
+  const returnedState = parsed.searchParams.get('state') || '';
+  const expectedState = localStorage.getItem(IOS_AUTH_STATE_KEY) || '';
+  localStorage.removeItem(IOS_AUTH_STATE_KEY);
+
+  if (expectedState && returnedState !== expectedState) {
+    throw new Error('Phiên xác thực không hợp lệ. Vui lòng thử đăng nhập lại.');
+  }
+
+  const googleIdToken = parsed.searchParams.get('idToken');
+  const accessToken = parsed.searchParams.get('accessToken') || undefined;
+  if (!googleIdToken) {
+    throw new Error('Không nhận được mã đăng nhập Google.');
+  }
+
+  const credential = GoogleAuthProvider.credential(googleIdToken, accessToken);
+  await signInWithCredential(instances.auth, credential);
+
+  try {
+    await Browser.close();
+  } catch (e) {}
+
+  return true;
+}
+
 export async function loginWithGoogle() {
   const instances = initFirebase();
   if (!instances?.auth) throw new Error('Firebase chưa được cấu hình');
@@ -181,7 +216,21 @@ export async function loginWithGoogle() {
     return;
   }
 
-  // 2. Nếu chạy trên Web thông thường: Dùng signInWithPopup chuẩn
+  // 2. Nếu chạy trong app iOS (Capacitor): mở trang auth-login.html bằng Safari sheet
+  // và nhận callback qua deep-link cisum://auth?state=...&idToken=...
+  if (isNativeIOS()) {
+    const state =
+      (typeof crypto !== 'undefined' && crypto.randomUUID
+        ? crypto.randomUUID()
+        : String(Date.now()) + Math.random().toString(36).slice(2));
+    localStorage.setItem(IOS_AUTH_STATE_KEY, state);
+
+    const authUrl = `https://cisum-music.vercel.app/auth-login.html?platform=ios&state=${encodeURIComponent(state)}`;
+    await Browser.open({ url: authUrl });
+    return;
+  }
+
+  // 3. Nếu chạy trên Web thông thường: Dùng signInWithPopup chuẩn
   const provider = new GoogleAuthProvider();
   provider.addScope('openid');
   provider.addScope('email');

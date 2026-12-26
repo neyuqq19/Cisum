@@ -2,128 +2,127 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Cisum - Xác thực tài khoản Google</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Cisum — Đăng nhập Google</title>
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
-      background: #07050a;
-      color: #ffffff;
+      background-color: #141415;
+      color: #ededed;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       display: flex;
       align-items: center;
       justify-content: center;
       min-height: 100vh;
-      overflow: hidden;
-      position: relative;
-    }
-    .ambient-glow {
-      position: absolute;
-      width: 500px;
-      height: 500px;
-      background: radial-gradient(circle, rgba(250, 45, 72, 0.25) 0%, rgba(162, 59, 255, 0.15) 50%, transparent 70%);
-      filter: blur(80px);
-      z-index: 0;
-      pointer-events: none;
+      min-height: 100dvh;
+      padding: 20px;
     }
     .auth-card {
-      position: relative;
-      z-index: 1;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid rgba(255, 255, 255, 0.15);
-      backdrop-filter: blur(40px);
-      -webkit-backdrop-filter: blur(40px);
-      border-radius: 24px;
-      padding: 40px;
-      max-width: 440px;
-      width: 90%;
+      background-color: #19191b;
+      border: 1px solid rgba(237, 237, 237, 0.12);
+      border-radius: 16px;
+      padding: 32px 24px;
+      max-width: 420px;
+      width: 100%;
       text-align: center;
-      box-shadow: 0 30px 60px rgba(0, 0, 0, 0.6);
     }
     .logo {
-      width: 64px;
-      height: 64px;
-      border-radius: 16px;
+      width: 56px;
+      height: 56px;
+      border-radius: 12px;
       margin-bottom: 20px;
-      box-shadow: 0 10px 25px rgba(250, 45, 72, 0.4);
+      border: 1px solid rgba(237, 237, 237, 0.08);
     }
     h1 {
-      font-size: 22px;
-      font-weight: 700;
-      margin-bottom: 10px;
-      letter-spacing: -0.5px;
+      font-size: 20px;
+      font-weight: 600;
+      margin-bottom: 8px;
+      color: #ededed;
     }
     p {
-      color: rgba(255, 255, 255, 0.65);
+      color: #a1a1a6;
       font-size: 14px;
       line-height: 1.5;
-      margin-bottom: 28px;
+      margin-bottom: 24px;
     }
-    .btn-google {
-      background: #ffffff;
-      color: #000000;
+    .btn-google,
+    .btn-return {
+      height: 44px;
       border: none;
-      border-radius: 14px;
-      padding: 14px 24px;
-      font-size: 15px;
-      font-weight: 600;
+      border-radius: 8px;
+      padding: 0 16px;
+      font-size: 14px;
+      font-weight: 500;
       cursor: pointer;
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 12px;
+      gap: 10px;
       width: 100%;
-      transition: all 0.2s ease;
-      box-shadow: 0 4px 15px rgba(255, 255, 255, 0.2);
+      text-decoration: none;
+      transition: background-color 150ms cubic-bezier(0.22, 1, 0.36, 1), opacity 150ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .btn-google:hover {
-      transform: translateY(-2px);
-      box-shadow: 0 6px 20px rgba(255, 255, 255, 0.35);
+    .btn-google {
+      background-color: #ededed;
+      color: #0f0f10;
+    }
+    .btn-google:hover:not(:disabled) {
+      background-color: #ffffff;
     }
     .btn-google:disabled {
-      opacity: 0.6;
+      opacity: 0.5;
       cursor: not-allowed;
-      transform: none;
+    }
+    .btn-return {
+      display: none;
+      margin-top: 12px;
+      background-color: #232325;
+      color: #ededed;
+      border: 1px solid rgba(237, 237, 237, 0.12);
+    }
+    .btn-return.visible {
+      display: inline-flex;
     }
     .status-box {
-      margin-top: 20px;
-      font-size: 14px;
+      margin-top: 16px;
+      font-size: 13px;
+      line-height: 1.5;
       padding: 12px;
-      border-radius: 12px;
+      border-radius: 8px;
       display: none;
     }
     .status-success {
       display: block;
-      background: rgba(52, 199, 89, 0.15);
-      border: 1px solid rgba(52, 199, 89, 0.3);
-      color: #4cd964;
+      background-color: rgba(76, 195, 138, 0.12);
+      border: 1px solid rgba(76, 195, 138, 0.28);
+      color: #9ae0bc;
     }
     .status-error {
       display: block;
-      background: rgba(255, 59, 48, 0.15);
-      border: 1px solid rgba(255, 59, 48, 0.3);
-      color: #ff3b30;
+      background-color: rgba(229, 72, 77, 0.12);
+      border: 1px solid rgba(229, 72, 77, 0.28);
+      color: #f3a1a4;
     }
   </style>
 </head>
 <body>
-  <div class="ambient-glow"></div>
   <div class="auth-card">
-    <img src="/icons/icon-192.png" alt="Cisum" class="logo" onerror="this.src='/favicon.svg'" />
-    <h1>Đăng nhập Cisum Desktop</h1>
-    <p>Xác thực qua tài khoản Google để đồng bộ danh sách phát và bản nhạc của bạn trên mọi thiết bị.</p>
+    <img src="/favicon.svg" alt="Cisum" class="logo" />
+    <h1 id="auth-title">Đăng nhập Cisum</h1>
+    <p>Xác thực qua tài khoản Google để đồng bộ danh sách phát và bài hát yêu thích trên mọi thiết bị.</p>
 
-    <button id="btn-login" class="btn-google">
-      <svg width="18" height="18" viewBox="0 0 18 18">
-        <path fill="#4285F4" d="M17.64 9.2c0-.637-.057-1.251-.164-1.84H9v3.481h4.844c-.209 1.125-.843 2.078-1.796 2.717v2.258h2.908c1.702-1.567 2.684-3.874 2.684-6.616z"/>
-        <path fill="#34A853" d="M9 18c2.43 0 4.467-.806 5.956-2.184l-2.908-2.258c-.806.54-1.837.86-3.048.86-2.344 0-4.328-1.584-5.036-3.711H.957v2.332C2.438 15.983 5.482 18 9 18z"/>
-        <path fill="#FBBC05" d="M3.964 10.707c-.18-.54-.282-1.117-.282-1.707 0-.59.102-1.167.282-1.707V4.961H.957C.347 6.175 0 7.55 0 9s.347 2.825.957 4.039l3.007-2.332z"/>
-        <path fill="#EA4335" d="M9 3.58c1.321 0 2.508.454 3.44 1.345l2.582-2.58C13.463.891 11.426 0 9 0 5.482 0 2.438 2.017.957 4.961L3.964 7.293C4.672 5.166 6.656 3.58 9 3.58z"/>
+    <button id="btn-login" class="btn-google" type="button">
+      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+        <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+        <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+        <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+        <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
       </svg>
       <span>Tiếp tục với Google</span>
     </button>
 
+    <a id="btn-return" class="btn-return" href="#">Mở lại ứng dụng Cisum</a>
     <div id="status" class="status-box"></div>
   </div>
 
@@ -133,6 +132,16 @@
 
     const urlParams = new URLSearchParams(window.location.search);
     const callbackPort = urlParams.get('port');
+    const platform = urlParams.get('platform');
+    const state = urlParams.get('state') || '';
+    const isIOS = platform === 'ios';
+
+    const titleEl = document.getElementById('auth-title');
+    if (isIOS) {
+      titleEl.innerText = 'Đăng nhập Cisum iOS';
+    } else if (callbackPort) {
+      titleEl.innerText = 'Đăng nhập Cisum Desktop';
+    }
 
     const config = {
       apiKey: "AIzaSyB63-9WCBlX5XowXq6AwyeIfmghb9QSn8s",
@@ -146,10 +155,12 @@
     const app = initializeApp(config);
     const auth = getAuth(app);
     const btn = document.getElementById('btn-login');
+    const returnBtn = document.getElementById('btn-return');
     const status = document.getElementById('status');
 
     async function handleLogin() {
       btn.disabled = true;
+      returnBtn.className = 'btn-return';
       status.className = 'status-box';
       status.innerText = '';
 
@@ -162,10 +173,30 @@
 
         const result = await signInWithPopup(auth, provider);
         const userJson = result.user.toJSON();
-        const idToken = await result.user.getIdToken();
+        const firebaseIdToken = await result.user.getIdToken();
+        const oauthCred = GoogleAuthProvider.credentialFromResult(result);
+
+        if (isIOS) {
+          if (!oauthCred?.idToken) {
+            throw new Error('Không nhận được mã xác thực Google (idToken).');
+          }
+          const qs = new URLSearchParams();
+          qs.set('state', state);
+          qs.set('idToken', oauthCred.idToken);
+          if (oauthCred.accessToken) qs.set('accessToken', oauthCred.accessToken);
+          const deepLink = `cisum://auth?${qs.toString()}`;
+
+          returnBtn.href = deepLink;
+          returnBtn.className = 'btn-return visible';
+          status.className = 'status-box status-success';
+          status.innerText = 'Đăng nhập thành công. Đang quay lại ứng dụng Cisum.';
+
+          window.location.href = deepLink;
+          return;
+        }
 
         status.className = 'status-box status-success';
-        status.innerHTML = '🎉 <b>Đăng nhập thành công!</b><br>Đang đồng bộ với ứng dụng Cisum Desktop...';
+        status.innerText = 'Đăng nhập thành công. Đang đồng bộ với ứng dụng Cisum.';
 
         if (callbackPort) {
           try {
@@ -180,13 +211,13 @@
                 email: result.user.email,
                 displayName: result.user.displayName,
                 photoURL: result.user.photoURL,
-                idToken: idToken
+                idToken: firebaseIdToken
               })
             });
-            status.innerHTML = '🎉 <b>Đăng nhập thành công!</b><br>Bạn có thể đóng tab này và quay lại Cisum Desktop.';
-            setTimeout(() => window.close(), 2000);
+            status.innerText = 'Đăng nhập thành công. Bạn có thể đóng tab này và quay lại Cisum Desktop.';
+            setTimeout(() => window.close(), 1500);
           } catch (fetchErr) {
-            status.innerHTML = '✅ Đã xác thực thành công. Bạn có thể quay lại app Cisum.';
+            status.innerText = 'Đã xác thực thành công. Bạn có thể quay lại ứng dụng Cisum.';
           }
         }
       } catch (err) {
@@ -198,10 +229,13 @@
 
     btn.addEventListener('click', handleLogin);
 
-    // Tự động kích hoạt sau 600ms khi trang mở trong trình duyệt
-    setTimeout(() => {
-      handleLogin();
-    }, 600);
+    // Electron opens this page specifically to auto-start login.
+    // On iOS Safari, popup must be initiated directly by a user tap.
+    if (!isIOS) {
+      setTimeout(() => {
+        handleLogin();
+      }, 600);
+    }
   </script>
 </body>
 </html>
