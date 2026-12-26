@@ -7,35 +7,35 @@ export default function MobileTabBar() {
 
   return (
     <nav className="apple-mobile-tabbar">
-      <button 
+      <button
         className={`apple-tab-btn ${activeView === 'home' ? 'active' : ''}`}
         onClick={() => setActiveView('home')}
       >
-        <PlayCircle size={22} />
+        <PlayCircle size={20} strokeWidth={1.5} />
         <span>Nghe ngay</span>
       </button>
 
-      <button 
+      <button
         className={`apple-tab-btn ${activeView === 'search' ? 'active' : ''}`}
         onClick={() => setActiveView('search')}
       >
-        <Search size={22} />
+        <Search size={20} strokeWidth={1.5} />
         <span>Tìm kiếm</span>
       </button>
 
-      <button 
+      <button
         className={`apple-tab-btn ${activeView === 'library' || activeView === 'liked-songs' || activeView.startsWith('pl-') ? 'active' : ''}`}
         onClick={() => setActiveView('library')}
       >
-        <Compass size={22} />
+        <Compass size={20} strokeWidth={1.5} />
         <span>Thư viện</span>
       </button>
 
-      <button 
+      <button
         className="apple-tab-btn"
         onClick={() => setIsCreateModalOpen(true)}
       >
-        <PlusCircle size={22} />
+        <PlusCircle size={20} strokeWidth={1.5} />
         <span>Tạo mới</span>
       </button>
     </nav>

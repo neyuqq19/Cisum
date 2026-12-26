@@ -1,11 +1,11 @@
 {
-  "name": "Cisum - Trình phát nhạc Apple Music Liquid Glass",
+  "name": "Cisum",
   "short_name": "Cisum",
-  "description": "Ứng dụng nghe nhạc cá nhân phong cách Apple Music Liquid Glass",
+  "description": "Trình phát nhạc cá nhân",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#07050a",
-  "theme_color": "#07050a",
+  "background_color": "#0f0f10",
+  "theme_color": "#0f0f10",
   "orientation": "portrait-primary",
   "icons": [
     {

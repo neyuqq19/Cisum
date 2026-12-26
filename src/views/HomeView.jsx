@@ -3,20 +3,12 @@ import { useLibrary } from '../context/LibraryContext';
 import { useAudio } from '../context/AudioContext';
 import PlaylistCard from '../components/PlaylistCard';
 import TrackItem from '../components/TrackItem';
-import { Heart, Play, Search, Link as LinkIcon, Sparkles, Disc3 } from 'lucide-react';
+import { Heart, Play, Search, Link as LinkIcon } from 'lucide-react';
 
 export default function HomeView({ onOpenPasteModal }) {
   const { playlists, allTracks, setActiveView } = useLibrary();
   const { playTrack } = useAudio();
   const [trendingTracks, setTrendingTracks] = useState([]);
-
-  // Lời chào Apple Music
-  const getGreeting = () => {
-    const hour = new Date().getHours();
-    if (hour < 12) return 'Chào buổi sáng';
-    if (hour < 18) return 'Chào buổi chiều';
-    return 'Chào buổi tối';
-  };
 
   useEffect(() => {
     async function fetchTrending() {
@@ -47,64 +39,62 @@ export default function HomeView({ onOpenPasteModal }) {
 
   return (
     <div className="apple-home-view">
-      {/* Top Section: Nghe Ngay (Listen Now) */}
+      {/* Listen Now */}
       <section className="apple-home-hero">
-        <div className="apple-greeting-tag">{getGreeting()}</div>
         <h1 className="apple-home-title">Nghe ngay</h1>
 
-        {/* Quick Spotlight Squircle Grid */}
         <div className="apple-quick-grid">
-          {/* Liked Songs Special Tile */}
-          <div 
-            className="apple-quick-tile liked-quick-tile"
+          <div
+            className="apple-quick-tile"
             onClick={() => setActiveView('liked-songs')}
           >
             <div className="quick-icon-squircle">
-              <Heart size={26} fill="#ffffff" />
+              <Heart size={18} strokeWidth={1.5} fill="currentColor" />
             </div>
             <div className="quick-text-box">
               <span className="quick-title">Bài hát đã thích</span>
-              <span className="quick-sub">{likedPl?.trackIds?.length || 0} bài hát</span>
+              <span className="quick-sub">{likedPl?.trackIds?.length || 0} bài</span>
             </div>
-            <button 
+            <button
               className="quick-play-pill"
               onClick={handlePlayLiked}
               title="Phát danh sách"
+              aria-label="Phát Bài hát đã thích"
             >
-              <Play size={16} fill="#ffffff" style={{ marginLeft: 2 }} />
+              <Play size={14} strokeWidth={1.5} fill="currentColor" style={{ marginLeft: 1 }} />
             </button>
           </div>
 
-          {/* User Playlists Tiles */}
           {userPlaylists.slice(0, 5).map(pl => (
-            <div 
-              key={pl.id} 
+            <div
+              key={pl.id}
               className="apple-quick-tile"
               onClick={() => setActiveView(pl.id)}
             >
               <img src={pl.coverUrl} alt="" className="quick-thumb-squircle" />
               <div className="quick-text-box">
                 <span className="quick-title">{pl.name}</span>
-                <span className="quick-sub">{pl.trackIds?.length || 0} bài hát</span>
+                <span className="quick-sub">{pl.trackIds?.length || 0} bài</span>
               </div>
-              <button 
+              <button
                 className="quick-play-pill"
+                aria-label={`Mở ${pl.name}`}
                 onClick={(e) => {
                   e.stopPropagation();
                   setActiveView(pl.id);
                 }}
               >
-                <Play size={16} fill="#ffffff" style={{ marginLeft: 2 }} />
+                <Play size={14} strokeWidth={1.5} fill="currentColor" style={{ marginLeft: 1 }} />
               </button>
             </div>
           ))}
         </div>
       </section>
 
-      {/* Featured Playlists Section */}
+      {/* Playlists */}
       <section className="apple-home-section">
         <div className="apple-section-header">
-          <h2>Danh sách phát chọn lọc</h2>
+          <h2>Danh sách phát</h2>
           <button className="apple-see-all-link" onClick={() => setActiveView('library')}>
             Xem tất cả
           </button>
@@ -116,12 +106,12 @@ export default function HomeView({ onOpenPasteModal }) {
         </div>
       </section>
 
-      {/* Trending on YouTube Section */}
+      {/* Trending on YouTube */}
       <section className="apple-home-section">
         <div className="apple-section-header">
           <div className="apple-badge-title-row">
             <h2>Thịnh hành hôm nay</h2>
-            <span className="apple-coral-badge">YOUTUBE</span>
+            <span className="apple-source-tag">YouTube</span>
           </div>
           <button className="apple-see-all-link" onClick={() => setActiveView('search')}>
             Tìm thêm
@@ -130,9 +120,9 @@ export default function HomeView({ onOpenPasteModal }) {
 
         <div className="apple-tracklist-rows">
           {(trendingTracks.length > 0 ? trendingTracks.slice(0, 8) : allTracks.slice(0, 8)).map((track, idx) => (
-            <TrackItem 
-              key={track.id} 
-              track={track} 
+            <TrackItem
+              key={track.id}
+              track={track}
               index={idx}
               trackList={trendingTracks.length > 0 ? trendingTracks : allTracks}
             />
@@ -140,22 +130,23 @@ export default function HomeView({ onOpenPasteModal }) {
         </div>
       </section>
 
-      {/* Apple Music Style Feature Banner */}
+      {/* Action Card */}
       <section className="apple-spotlight-banner">
         <div className="spotlight-content">
-          <span className="spotlight-sub">KHÁM PHÁ VÔ TẬN</span>
-          <h3>Thêm bất kỳ giai điệu nào vào bộ sưu tập</h3>
-          <p>
-            Tìm kiếm mọi bài hát từ YouTube hoặc dán link video để nghe ngay lập tức trên giao diện Apple Music lỏng động!
-          </p>
+          <div className="spotlight-copy">
+            <h3>Thêm nhạc từ YouTube</h3>
+            <p>
+              Tìm kiếm trực tiếp hoặc dán liên kết video để thêm bài hát vào thư viện cá nhân của bạn.
+            </p>
+          </div>
           <div className="spotlight-actions">
-            <button className="btn-apple-primary" onClick={() => setActiveView('search')}>
-              <Search size={16} />
-              <span>Tìm kiếm YouTube</span>
+            <button className="btn-primary" onClick={() => setActiveView('search')}>
+              <Search size={16} strokeWidth={1.5} />
+              <span>Tìm kiếm</span>
             </button>
-            <button className="btn-apple-glass" onClick={onOpenPasteModal}>
-              <LinkIcon size={16} />
-              <span>Dán link trực tiếp</span>
+            <button className="btn-secondary" onClick={onOpenPasteModal}>
+              <LinkIcon size={16} strokeWidth={1.5} />
+              <span>Dán link</span>
             </button>
           </div>
         </div>

@@ -38,11 +38,11 @@ export default function TrackItem({ track, index, playlistId = null, trackList =
   };
 
   return (
-    <div 
+    <div
       className={`apple-track-row ${isCurrent ? 'is-playing-current' : ''}`}
       onClick={handleRowClick}
     >
-      {/* Index / Live Waveform Icon */}
+      {/* Index / Live EQ */}
       <div className="apple-track-index">
         {isCurrent && isPlaying ? (
           <div className="apple-eq-mini">
@@ -53,16 +53,20 @@ export default function TrackItem({ track, index, playlistId = null, trackList =
         ) : (
           <span className="index-digit">{index !== undefined ? index + 1 : ''}</span>
         )}
-        <button className="apple-row-play-btn" onClick={(e) => { e.stopPropagation(); handleRowClick(); }}>
-          {isCurrent && isPlaying ? <Pause size={14} fill="#ffffff" /> : <Play size={14} fill="#ffffff" />}
+        <button
+          className="apple-row-play-btn"
+          aria-label={isCurrent && isPlaying ? 'Tạm dừng' : 'Phát'}
+          onClick={(e) => { e.stopPropagation(); handleRowClick(); }}
+        >
+          {isCurrent && isPlaying ? <Pause size={14} strokeWidth={1.5} fill="currentColor" /> : <Play size={14} strokeWidth={1.5} fill="currentColor" />}
         </button>
       </div>
 
-      {/* Squircle Thumbnail + Meta */}
+      {/* Thumbnail + Meta */}
       <div className="apple-track-main">
-        <img 
-          src={track.thumbnail || '/favicon.svg'} 
-          alt={track.title} 
+        <img
+          src={track.thumbnail || '/favicon.svg'}
+          alt={track.title}
           className="apple-track-thumb"
         />
         <div className="apple-track-info">
@@ -80,36 +84,38 @@ export default function TrackItem({ track, index, playlistId = null, trackList =
         <span>{track.durationStr || '3:30'}</span>
       </div>
 
-      {/* Actions: Like & More */}
+      {/* Actions */}
       <div className="apple-track-actions" onClick={(e) => e.stopPropagation()}>
-        <button 
+        <button
           className={`apple-action-btn ${isLiked ? 'liked' : ''}`}
           onClick={() => toggleLikeTrack(track)}
           title={isLiked ? 'Bỏ thích' : 'Yêu thích'}
+          aria-label={isLiked ? 'Bỏ thích' : 'Yêu thích'}
         >
-          <Heart size={16} fill={isLiked ? '#FA2D48' : 'none'} color={isLiked ? '#FA2D48' : 'rgba(255,255,255,0.45)'} />
+          <Heart size={16} strokeWidth={1.5} fill={isLiked ? 'currentColor' : 'none'} />
         </button>
 
         <div className="apple-menu-wrapper">
-          <button 
+          <button
             className="apple-action-btn"
             onClick={() => setShowMenu(!showMenu)}
             title="Tùy chọn"
+            aria-label="Tùy chọn"
           >
-            <MoreHorizontal size={16} />
+            <MoreHorizontal size={16} strokeWidth={1.5} />
           </button>
 
           {showMenu && (
             <div className="apple-dropdown-glass" onClick={(e) => e.stopPropagation()}>
-              <div className="dropdown-label">Thêm vào danh sách:</div>
+              <div className="dropdown-label">Thêm vào danh sách</div>
               <div className="dropdown-items-scroll">
                 {playlists.filter(p => !p.isSystem).map(pl => (
-                  <button 
-                    key={pl.id} 
+                  <button
+                    key={pl.id}
                     className="dropdown-btn-item"
                     onClick={() => handleAddToPl(pl.id, pl.name)}
                   >
-                    <Plus size={14} />
+                    <Plus size={14} strokeWidth={1.5} />
                     <span>{pl.name}</span>
                   </button>
                 ))}
@@ -118,11 +124,11 @@ export default function TrackItem({ track, index, playlistId = null, trackList =
               {playlistId && (
                 <>
                   <div className="dropdown-sep" />
-                  <button 
+                  <button
                     className="dropdown-btn-item danger"
                     onClick={handleRemoveFromPl}
                   >
-                    <Trash2 size={14} />
+                    <Trash2 size={14} strokeWidth={1.5} />
                     <span>Xóa khỏi danh sách này</span>
                   </button>
                 </>
@@ -135,8 +141,8 @@ export default function TrackItem({ track, index, playlistId = null, trackList =
       {/* Toast */}
       {addedToast && (
         <div className="apple-added-toast">
-          <Check size={14} color="#FA2D48" />
-          <span>Đã thêm vào "{addedToast}"</span>
+          <Check size={16} strokeWidth={1.5} color="var(--semantic-positive)" />
+          <span>Đã thêm vào “{addedToast}”</span>
         </div>
       )}
     </div>

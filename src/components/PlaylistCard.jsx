@@ -21,29 +21,30 @@ export default function PlaylistCard({ playlist }) {
   };
 
   return (
-    <div 
+    <div
       className="apple-playlist-card"
       onClick={() => setActiveView(playlist.id)}
     >
       <div className="apple-card-artwork">
-        <img 
-          src={playlist.coverUrl || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=400&auto=format&fit=crop&q=80'} 
-          alt={playlist.name} 
+        <img
+          src={playlist.coverUrl || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=400&auto=format&fit=crop&q=80'}
+          alt={playlist.name}
           className="apple-card-img"
         />
-        <button 
+        <button
           className="apple-card-play-circle"
           onClick={handlePlayClick}
           title="Phát ngay"
+          aria-label={`Phát ${playlist.name}`}
         >
-          <Play size={18} fill="#ffffff" color="#ffffff" style={{ marginLeft: 2 }} />
+          <Play size={16} strokeWidth={1.5} fill="currentColor" style={{ marginLeft: 1 }} />
         </button>
       </div>
 
       <div className="apple-card-meta">
         <h3 className="apple-card-title">{playlist.name}</h3>
         <p className="apple-card-desc">
-          {playlist.description || `${playlist.trackIds?.length || 0} bài hát`}
+          {playlist.description || `${playlist.trackIds?.length || 0} bài`}
         </p>
       </div>
     </div>

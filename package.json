@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "start": "node server.js",
     "electron:dev": "concurrently -k \"npm run dev\" \"electron . --dev\"",
-    "electron:start": "electron ."
+    "electron:start": "electron .",
+    "create-shortcut": "powershell -ExecutionPolicy Bypass -File scripts/create-shortcut.ps1"
   },
   "dependencies": {
     "canvas-confetti": "^1.9.4",

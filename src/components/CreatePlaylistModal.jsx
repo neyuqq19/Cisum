@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { useLibrary } from '../context/LibraryContext';
-import { X, Sparkles, Image } from 'lucide-react';
-import confetti from 'canvas-confetti';
+import { X, Plus } from 'lucide-react';
 
 const COVER_PRESETS = [
   'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=400&auto=format&fit=crop&q=80',
@@ -24,15 +23,6 @@ export default function CreatePlaylistModal() {
     if (!name.trim()) return;
 
     await createPlaylist(name.trim(), desc.trim(), coverUrl);
-    
-    // Bắn pháo hoa nhỏ ăn mừng
-    try {
-      confetti({
-        particleCount: 50,
-        spread: 60,
-        origin: { y: 0.7 }
-      });
-    } catch (e) {}
 
     setName('');
     setDesc('');
@@ -41,27 +31,26 @@ export default function CreatePlaylistModal() {
 
   return (
     <div className="modal-overlay" onClick={() => setIsCreateModalOpen(false)}>
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-box" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Tạo danh sách phát mới">
         <div className="modal-header">
-          <h2>Tạo danh sách phát mới</h2>
-          <button className="btn-close-modal" onClick={() => setIsCreateModalOpen(false)}>
-            <X size={20} />
+          <h2>Tạo danh sách phát</h2>
+          <button className="btn-close-modal" onClick={() => setIsCreateModalOpen(false)} aria-label="Đóng">
+            <X size={16} strokeWidth={1.5} />
           </button>
         </div>
 
         <form onSubmit={handleCreate} className="modal-form">
           <div className="modal-form-content">
-            {/* Cover Preview & Presets */}
             <div className="cover-picker-col">
-              <img src={coverUrl} alt="Preview" className="cover-preview-img" />
+              <img src={coverUrl} alt="Ảnh bìa xem trước" className="cover-preview-img" />
               <div className="preset-choices">
-                <span>Chọn ảnh bìa mẫu:</span>
+                <span>Ảnh bìa mẫu</span>
                 <div className="preset-thumbnails">
                   {COVER_PRESETS.map((url, i) => (
-                    <img 
-                      key={i} 
-                      src={url} 
-                      alt="" 
+                    <img
+                      key={i}
+                      src={url}
+                      alt=""
                       className={`preset-thumb ${coverUrl === url ? 'selected' : ''}`}
                       onClick={() => setCoverUrl(url)}
                     />
@@ -70,13 +59,12 @@ export default function CreatePlaylistModal() {
               </div>
             </div>
 
-            {/* Inputs */}
             <div className="input-fields-col">
               <div className="form-group">
-                <label>Tên danh sách phát *</label>
-                <input 
-                  type="text" 
-                  placeholder="Ví dụ: Nhạc Lofi Đêm Khuya"
+                <label>Tên danh sách phát</label>
+                <input
+                  type="text"
+                  placeholder="Nhạc buổi tối"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   autoFocus
@@ -86,19 +74,19 @@ export default function CreatePlaylistModal() {
 
               <div className="form-group">
                 <label>Mô tả (tùy chọn)</label>
-                <textarea 
-                  rows="3" 
-                  placeholder="Thêm mô tả cho danh sách phát của bạn..."
+                <textarea
+                  rows="3"
+                  placeholder="Ghi chú ngắn cho danh sách phát"
                   value={desc}
                   onChange={(e) => setDesc(e.target.value)}
                 />
               </div>
 
               <div className="form-group">
-                <label>Hoặc link ảnh bìa tùy chỉnh:</label>
-                <input 
-                  type="url" 
-                  placeholder="https://..."
+                <label>URL ảnh bìa</label>
+                <input
+                  type="url"
+                  placeholder="https://"
                   value={coverUrl}
                   onChange={(e) => setCoverUrl(e.target.value)}
                 />
@@ -107,20 +95,20 @@ export default function CreatePlaylistModal() {
           </div>
 
           <div className="modal-actions">
-            <button 
-              type="button" 
-              className="btn-cancel"
+            <button
+              type="button"
+              className="btn-secondary"
               onClick={() => setIsCreateModalOpen(false)}
             >
               Hủy
             </button>
-            <button 
-              type="submit" 
+            <button
+              type="submit"
               className="btn-primary"
               disabled={!name.trim()}
             >
-              <Sparkles size={16} />
-              <span>Tạo Playlist</span>
+              <Plus size={16} strokeWidth={1.5} />
+              <span>Tạo danh sách</span>
             </button>
           </div>
         </form>

@@ -49,7 +49,7 @@ export const INITIAL_TRACKS = [
     artist: 'Đen ft. PiaLinh',
     duration: 254,
     durationStr: '4:14',
-    thumbnail: 'https://i.ytimg.com/vi/aT6Wk_K8a_Q/hq720.jpg',
+    thumbnail: 'https://i.ytimg.com/vi/aT6Wk_K8a_Q/hqdefault.jpg',
     url: 'https://www.youtube.com/watch?v=aT6Wk_K8a_Q'
   },
   {
@@ -58,7 +58,7 @@ export const INITIAL_TRACKS = [
     artist: 'Lofi Girl',
     duration: 180,
     durationStr: '3:00',
-    thumbnail: 'https://i.ytimg.com/vi/jfKfPfyJRdk/hq720.jpg',
+    thumbnail: 'https://i.ytimg.com/vi/jfKfPfyJRdk/hqdefault.jpg',
     url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk'
   },
   {
@@ -76,7 +76,7 @@ export const INITIAL_TRACKS = [
     artist: 'Queen',
     duration: 359,
     durationStr: '5:59',
-    thumbnail: 'https://i.ytimg.com/vi/fJ9rUzIMcZQ/hq720.jpg',
+    thumbnail: 'https://i.ytimg.com/vi/fJ9rUzIMcZQ/hqdefault.jpg',
     url: 'https://www.youtube.com/watch?v=fJ9rUzIMcZQ'
   }
 ];
@@ -85,8 +85,8 @@ export const INITIAL_TRACKS = [
 export const DEFAULT_PLAYLISTS = [
   {
     id: 'liked-songs',
-    name: 'Bài hát yêu thích',
-    description: 'Tất cả bài hát bạn đã thả tim ❤️',
+    name: 'Bài hát đã thích',
+    description: 'Tất cả bài hát bạn đã yêu thích',
     coverUrl: 'https://images.unsplash.com/photo-1518609878373-06d740f60d8b?w=400&auto=format&fit=crop&q=80',
     trackIds: ['vTJdVE_gjI0', 'psZ1g9fMfeo', 'aT6Wk_K8a_Q'],
     isSystem: true,

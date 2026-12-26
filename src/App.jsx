@@ -58,14 +58,7 @@ function MainAppContent() {
 
   return (
     <div className="apple-app-layout">
-      {/* 1. Living Dynamic Liquid Aurora Background */}
-      <div className="liquid-aurora-bg">
-        <div className="aurora-blob blob-1" />
-        <div className="aurora-blob blob-2" />
-        <div className="aurora-blob blob-3" />
-      </div>
-
-      {/* 2. Apple Sidebar cho Desktop / iPad */}
+      {/* Sidebar cho Desktop / iPad */}
       <Sidebar />
 
       {/* 3. Khu vực nội dung chính */}

@@ -360,7 +360,7 @@ export function AudioProvider({ children }) {
       navigator.mediaSession.metadata = new window.MediaMetadata({
         title: currentTrack.title,
         artist: currentTrack.artist || 'Cisum Music',
-        album: 'Cisum Liquid Glass Player',
+        album: 'Cisum',
         artwork: [
           { src: currentTrack.thumbnail || '/favicon.svg', sizes: '512x512', type: 'image/jpeg' },
           { src: '/apple-touch-icon.png', sizes: '512x512', type: 'image/png' }

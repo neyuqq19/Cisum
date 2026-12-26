@@ -1,25 +1,25 @@
 import React, { useState, useRef } from 'react';
 import TrackItem from '../components/TrackItem';
-import { Search as SearchIcon, X, Loader2, Music2 } from 'lucide-react';
+import { Search as SearchIcon, X, Loader2, Music2, ArrowUpRight } from 'lucide-react';
 
 const SUGGEST_CHIPS = [
   'Sơn Tùng M-TP',
   'Đen Vâu',
-  'Lofi Chill thư giãn',
-  'V-Pop thịnh hành',
+  'Lofi Chill',
+  'V-Pop',
   'Taylor Swift',
-  'Acoustic nhẹ nhàng',
-  'Gym & Workout',
-  'K-Pop Top Hits'
+  'Acoustic',
+  'Workout',
+  'K-Pop'
 ];
 
-const APPLE_BROWSE_GENRES = [
-  { name: 'V-Pop', gradient: 'linear-gradient(135deg, #FA2D48 0%, #FF5277 100%)', query: 'V-Pop hay nhất' },
-  { name: 'Lofi & Thư Giãn', gradient: 'linear-gradient(135deg, #7B2CBF 0%, #9D4EDD 100%)', query: 'Lofi chill beats study' },
-  { name: 'Acoustic Mộc', gradient: 'linear-gradient(135deg, #06B6D4 0%, #3B82F6 100%)', query: 'Acoustic Việt Nam chill' },
-  { name: 'Rap & Hip-Hop', gradient: 'linear-gradient(135deg, #F59E0B 0%, #EF4444 100%)', query: 'Rap Việt thịnh hành' },
-  { name: 'US-UK Hits', gradient: 'linear-gradient(135deg, #EC4899 0%, #8B5CF6 100%)', query: 'Billboard Hot 100 songs' },
-  { name: 'EDM & Dance', gradient: 'linear-gradient(135deg, #10B981 0%, #06B6D4 100%)', query: 'Best EDM festival remix' },
+const BROWSE_GENRES = [
+  { name: 'V-Pop', sub: 'Nhạc Việt thịnh hành', dotColor: '#e5484d', query: 'V-Pop hay nhất' },
+  { name: 'Lofi & Thư giãn', sub: 'Nhịp chậm dễ tập trung', dotColor: '#8e8e93', query: 'Lofi chill beats study' },
+  { name: 'Acoustic', sub: 'Mộc mạc và nhẹ nhàng', dotColor: '#5ea4b8', query: 'Acoustic Việt Nam chill' },
+  { name: 'Rap & Hip-Hop', sub: 'Rap Việt và quốc tế', dotColor: '#d99b38', query: 'Rap Việt thịnh hành' },
+  { name: 'US-UK', sub: 'Bảng xếp hạng quốc tế', dotColor: '#b07a9b', query: 'Billboard Hot 100 songs' },
+  { name: 'EDM & Dance', sub: 'Tiết tấu nhanh và sôi động', dotColor: '#4cc38a', query: 'Best EDM festival remix' },
 ];
 
 export default function SearchView() {
@@ -85,31 +85,31 @@ export default function SearchView() {
 
   return (
     <div className="apple-search-view">
-      {/* Search Input Box */}
+      {/* Search Input */}
       <div className="apple-search-top-box">
         <h1 className="apple-page-title">Tìm kiếm</h1>
-        
+
         <div className="apple-search-input-container">
-          <SearchIcon size={19} className="apple-search-icon-left" />
-          <input 
-            type="text" 
-            placeholder="Nghệ sĩ, bài hát hoặc lời bài hát trên YouTube..."
+          <SearchIcon size={16} strokeWidth={1.5} className="apple-search-icon-left" />
+          <input
+            type="text"
+            placeholder="Tìm bài hát hoặc nghệ sĩ"
             value={query}
             onChange={handleInputChange}
             autoFocus
           />
           {query && (
-            <button className="apple-search-clear-btn" onClick={clearQuery}>
-              <X size={17} />
+            <button className="apple-search-clear-btn" onClick={clearQuery} aria-label="Xóa từ khóa">
+              <X size={16} strokeWidth={1.5} />
             </button>
           )}
         </div>
 
-        {/* Suggest Pills */}
+        {/* Suggest Chips */}
         <div className="apple-suggest-chips-scroll">
           {SUGGEST_CHIPS.map((chip, i) => (
-            <button 
-              key={i} 
+            <button
+              key={i}
               className={`apple-suggest-pill ${query === chip ? 'active' : ''}`}
               onClick={() => handleChipClick(chip)}
             >
@@ -119,11 +119,11 @@ export default function SearchView() {
         </div>
       </div>
 
-      {/* Loading Indicator */}
+      {/* Loading */}
       {loading && (
         <div className="apple-loading-box">
-          <Loader2 size={36} className="spin-slow" color="#FA2D48" />
-          <span>Đang tìm kiếm trên YouTube...</span>
+          <Loader2 size={24} strokeWidth={1.5} className="spinning" />
+          <span>Đang tìm trên YouTube</span>
         </div>
       )}
 
@@ -131,16 +131,16 @@ export default function SearchView() {
       {!loading && hasSearched && (
         <div className="apple-results-container">
           <div className="apple-results-header">
-            <h2>Kết quả cho "{query}"</h2>
-            <span className="apple-results-count">{results.length} bài hát</span>
+            <h2>Kết quả cho “{query}”</h2>
+            <span className="apple-results-count">{results.length} bài</span>
           </div>
 
           {results.length > 0 ? (
             <div className="apple-tracklist-rows">
               {results.map((track, idx) => (
-                <TrackItem 
-                  key={track.id} 
-                  track={track} 
+                <TrackItem
+                  key={track.id}
+                  track={track}
                   index={idx}
                   trackList={results}
                 />
@@ -148,28 +148,36 @@ export default function SearchView() {
             </div>
           ) : (
             <div className="apple-no-results">
-              <Music2 size={48} color="rgba(255,255,255,0.3)" />
+              <Music2 size={36} strokeWidth={1.5} color="var(--text-muted)" />
               <h3>Không tìm thấy bài hát</h3>
-              <p>Hãy thử tìm kiếm với từ khóa khác nhé.</p>
+              <p>Thử tìm kiếm với từ khóa khác.</p>
             </div>
           )}
         </div>
       )}
 
-      {/* Apple Music Genre Browse Cards */}
+      {/* Browse Genres */}
       {!loading && !hasSearched && (
         <div className="apple-browse-section">
-          <h2>Khám phá theo thể loại</h2>
+          <h2>Thể loại</h2>
           <div className="apple-browse-grid">
-            {APPLE_BROWSE_GENRES.map((g, i) => (
-              <div 
-                key={i} 
+            {BROWSE_GENRES.map((g, i) => (
+              <div
+                key={i}
                 className="apple-genre-card"
-                style={{ background: g.gradient }}
                 onClick={() => handleChipClick(g.query)}
               >
-                <span className="genre-card-name">{g.name}</span>
-                <Music2 size={44} className="genre-watermark" />
+                <div className="genre-card-top">
+                  <span
+                    className="genre-status-dot"
+                    style={{ backgroundColor: g.dotColor }}
+                  />
+                  <ArrowUpRight size={16} strokeWidth={1.5} color="var(--text-muted)" />
+                </div>
+                <div>
+                  <span className="genre-card-name">{g.name}</span>
+                  <span className="genre-card-sub">{g.sub}</span>
+                </div>
               </div>
             ))}
           </div>

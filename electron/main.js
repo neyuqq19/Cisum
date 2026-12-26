@@ -11,6 +11,10 @@ const __dirname = path.dirname(__filename);
 const gotTheLock = app.requestSingleInstanceLock();
 if (!gotTheLock) {
   app.quit();
+} else {
+  app.on('second-instance', () => {
+    showMainWindow();
+  });
 }
 
 // Bật các cờ Chromium ngăn chặn đóng băng/throttle khi thu nhỏ hoặc ẩn xuống khay hệ thống

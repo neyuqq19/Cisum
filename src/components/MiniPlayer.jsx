@@ -4,14 +4,14 @@ import { useLibrary } from '../context/LibraryContext';
 import { Play, Pause, Heart, SkipForward } from 'lucide-react';
 
 export default function MiniPlayer() {
-  const { 
-    currentTrack, 
-    isPlaying, 
-    currentTime, 
-    duration, 
-    togglePlay, 
+  const {
+    currentTrack,
+    isPlaying,
+    currentTime,
+    duration,
+    togglePlay,
     playNext,
-    setIsFullscreenOpen 
+    setIsFullscreenOpen
   } = useAudio();
 
   const { likedTrackIds, toggleLikeTrack } = useLibrary();
@@ -22,61 +22,65 @@ export default function MiniPlayer() {
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
 
   return (
-    <div 
+    <div
       className="apple-mini-player"
       onClick={() => setIsFullscreenOpen(true)}
     >
-      {/* Squircle Thumbnail */}
-      <img 
-        src={currentTrack.thumbnail || '/favicon.svg'} 
-        alt={currentTrack.title} 
+      <img
+        src={currentTrack.thumbnail || '/favicon.svg'}
+        alt={currentTrack.title}
         className="mini-squircle-thumb"
       />
 
-      {/* Track Info */}
       <div className="mini-text-wrap">
         <div className="mini-song-name">{currentTrack.title}</div>
         <div className="mini-artist-name">{currentTrack.artist}</div>
       </div>
 
-      {/* Heart */}
-      <button 
+      <button
         className="mini-action-btn"
+        aria-label={isLiked ? 'Bỏ thích' : 'Yêu thích'}
         onClick={(e) => {
           e.stopPropagation();
           toggleLikeTrack(currentTrack);
         }}
       >
-        <Heart size={20} fill={isLiked ? '#FA2D48' : 'none'} color={isLiked ? '#FA2D48' : 'rgba(255,255,255,0.7)'} />
+        <Heart
+          size={18}
+          strokeWidth={1.5}
+          fill={isLiked ? 'var(--accent)' : 'none'}
+          color={isLiked ? 'var(--accent)' : 'var(--text-secondary)'}
+        />
       </button>
 
-      {/* Play / Pause */}
-      <button 
-        className="mini-action-btn play-circle-btn"
+      <button
+        className="mini-action-btn"
         onClick={(e) => {
           e.stopPropagation();
           togglePlay();
         }}
         title={isPlaying ? 'Tạm dừng' : 'Phát'}
+        aria-label={isPlaying ? 'Tạm dừng' : 'Phát'}
       >
-        {isPlaying ? <Pause size={18} fill="#ffffff" /> : <Play size={18} fill="#ffffff" style={{ marginLeft: 2 }} />}
+        <span className="play-circle-btn">
+          {isPlaying ? <Pause size={16} strokeWidth={1.5} fill="currentColor" /> : <Play size={16} strokeWidth={1.5} fill="currentColor" style={{ marginLeft: 1 }} />}
+        </span>
       </button>
 
-      {/* Next Track */}
-      <button 
+      <button
         className="mini-action-btn"
         onClick={(e) => {
           e.stopPropagation();
           playNext();
         }}
         title="Bài tiếp theo"
+        aria-label="Bài tiếp theo"
       >
-        <SkipForward size={20} fill="currentColor" />
+        <SkipForward size={18} strokeWidth={1.5} />
       </button>
 
-      {/* Bottom Progress Bar */}
-      <div 
-        className="mini-apple-progress-bar" 
+      <div
+        className="mini-apple-progress-bar"
         style={{ width: `${progressPercent}%` }}
       />
     </div>

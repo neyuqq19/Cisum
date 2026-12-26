@@ -23,7 +23,6 @@ export default function PasteLinkModal({ isOpen, onClose }) {
     setPreviewTrack(null);
 
     try {
-      // 1. Thử gọi qua endpoint resolve nội bộ
       let trackData = null;
       try {
         const res = await fetch(`/api/resolve?url=${encodeURIComponent(url.trim())}`);
@@ -32,14 +31,13 @@ export default function PasteLinkModal({ isOpen, onClose }) {
         }
       } catch (e) {}
 
-      // 2. Nếu endpoint nội bộ chưa có, trích xuất ID và dùng oEmbed của Google
       if (!trackData) {
         let videoId = '';
         const match = url.match(/(?:youtu\.be\/|youtube\.com\/(?:embed\/|v\/|watch\?v=|watch\?.+&v=))([\w-]{11})/);
         if (match) videoId = match[1];
 
         if (!videoId) {
-          throw new Error('Link YouTube không hợp lệ. Vui lòng kiểm tra lại đường dẫn!');
+          throw new Error('Link YouTube không hợp lệ. Vui lòng kiểm tra lại đường dẫn.');
         }
 
         const oembedRes = await fetch(`https://noembed.com/embed?url=https://www.youtube.com/watch?v=${videoId}`);
@@ -57,7 +55,6 @@ export default function PasteLinkModal({ isOpen, onClose }) {
       }
 
       setPreviewTrack(trackData);
-      // Mặc định chọn playlist đầu tiên nếu có
       const userPls = playlists.filter(p => !p.isSystem);
       if (userPls.length > 0 && !selectedPlId) {
         setSelectedPlId(userPls[0].id);
@@ -75,7 +72,6 @@ export default function PasteLinkModal({ isOpen, onClose }) {
     if (selectedPlId) {
       addTrackToPlaylist(selectedPlId, previewTrack);
     } else {
-      // Thêm vào liked songs nếu không chọn playlist
       addTrackToPlaylist('liked-songs', previewTrack);
     }
 
@@ -93,44 +89,45 @@ export default function PasteLinkModal({ isOpen, onClose }) {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-box paste-link-modal" onClick={(e) => e.stopPropagation()}>
+      <div className="modal-box paste-link-modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-label="Dán link YouTube">
         <div className="modal-header">
           <div className="title-with-icon">
-            <LinkIcon size={20} color="#1ED760" />
-            <h2>Dán Link Bài Hát YouTube</h2>
+            <div className="modal-icon-box">
+              <LinkIcon size={16} strokeWidth={1.5} />
+            </div>
+            <h2>Dán link YouTube</h2>
           </div>
-          <button className="btn-close-modal" onClick={onClose}>
-            <X size={20} />
+          <button className="btn-close-modal" onClick={onClose} aria-label="Đóng">
+            <X size={16} strokeWidth={1.5} />
           </button>
         </div>
 
         <div className="modal-body">
           <p className="modal-sub">
-            Nhập bất kỳ đường dẫn YouTube nào (ví dụ: https://www.youtube.com/watch?v=...) để nạp vào Cisum:
+            Nhập đường dẫn video YouTube để lấy thông tin và thêm vào thư viện.
           </p>
 
           <form onSubmit={handleFetchInfo} className="paste-url-form">
             <div className="url-input-wrap">
-              <input 
-                type="text" 
-                placeholder="Dán link bài hát YouTube vào đây..."
+              <input
+                type="text"
+                placeholder="https://www.youtube.com/watch?v="
                 value={url}
                 onChange={(e) => setUrl(e.target.value)}
                 autoFocus
               />
-              <button 
-                type="submit" 
+              <button
+                type="submit"
                 className="btn-fetch"
                 disabled={loading || !url.trim()}
               >
-                {loading ? <Loader2 size={18} className="spin-slow" /> : 'Lấy thông tin'}
+                {loading ? <Loader2 size={16} strokeWidth={1.5} className="spinning" /> : 'Lấy thông tin'}
               </button>
             </div>
           </form>
 
           {error && <div className="error-alert">{error}</div>}
 
-          {/* Preview Track Box */}
           {previewTrack && (
             <div className="track-preview-card">
               <img src={previewTrack.thumbnail} alt="" className="preview-thumb" />
@@ -140,16 +137,15 @@ export default function PasteLinkModal({ isOpen, onClose }) {
                 <div className="preview-duration">{previewTrack.durationStr}</div>
               </div>
 
-              {/* Chọn playlist */}
               <div className="preview-actions-area">
-                <div className="form-group select-pl-group">
-                  <label>Thêm vào danh sách phát:</label>
-                  <select 
+                <div className="form-group">
+                  <label>Thêm vào danh sách phát</label>
+                  <select
                     value={selectedPlId}
                     onChange={(e) => setSelectedPlId(e.target.value)}
                     className="select-pl"
                   >
-                    <option value="liked-songs">❤️ Bài hát yêu thích</option>
+                    <option value="liked-songs">Bài hát đã thích</option>
                     {playlists.filter(p => !p.isSystem).map(pl => (
                       <option key={pl.id} value={pl.id}>{pl.name}</option>
                     ))}
@@ -158,12 +154,12 @@ export default function PasteLinkModal({ isOpen, onClose }) {
 
                 <div className="preview-btns">
                   <button className="btn-secondary" onClick={handlePlayNow}>
-                    <Play size={14} />
+                    <Play size={16} strokeWidth={1.5} />
                     <span>Phát ngay</span>
                   </button>
                   <button className="btn-primary" onClick={handleConfirmAdd}>
-                    <Check size={16} />
-                    <span>Thêm vào Playlist</span>
+                    <Check size={16} strokeWidth={1.5} />
+                    <span>Thêm vào danh sách</span>
                   </button>
                 </div>
               </div>
