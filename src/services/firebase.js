@@ -1,6 +1,5 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
-import { Browser } from '@capacitor/browser';
-import { isNativeIOS } from './nativeAudio';
+import { CisumNative, isNativeIOS } from './nativeAudio';
 import { 
   getAuth, 
   GoogleAuthProvider, 
@@ -186,10 +185,6 @@ export async function completeNativeGoogleAuth(callbackUrl) {
   const credential = GoogleAuthProvider.credential(googleIdToken, accessToken);
   await signInWithCredential(instances.auth, credential);
 
-  try {
-    await Browser.close();
-  } catch (e) {}
-
   return true;
 }
 
@@ -216,8 +211,8 @@ export async function loginWithGoogle() {
     return;
   }
 
-  // 2. Nếu chạy trong app iOS (Capacitor): mở trang auth-login.html bằng Safari sheet
-  // và nhận callback qua deep-link cisum://auth?state=...&idToken=...
+  // 2. Nếu chạy trong app iOS (Capacitor): dùng ASWebAuthenticationSession gốc của Apple
+  // (tự đóng cửa sổ và trả callback cisum://auth?state=...&idToken=... về app)
   if (isNativeIOS()) {
     const state =
       (typeof crypto !== 'undefined' && crypto.randomUUID
@@ -226,7 +221,14 @@ export async function loginWithGoogle() {
     localStorage.setItem(IOS_AUTH_STATE_KEY, state);
 
     const authUrl = `https://cisum-music.vercel.app/auth-login.html?platform=ios&state=${encodeURIComponent(state)}`;
-    await Browser.open({ url: authUrl });
+    const result = await CisumNative.startWebAuth({
+      url: authUrl,
+      callbackScheme: 'cisum'
+    });
+    if (!result?.url) {
+      throw new Error('Không nhận được phản hồi đăng nhập từ Google.');
+    }
+    await completeNativeGoogleAuth(result.url);
     return;
   }
 

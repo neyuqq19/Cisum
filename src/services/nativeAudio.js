@@ -1,13 +1,12 @@
 // Native iOS helper for Capacitor:
-// 1. Resolves relative /api/* paths to the deployed Vercel backend inside capacitor://localhost
-// 2. Extracts direct YouTube audio streams via CapacitorHttp (native Swift URLSession)
-//    using the iPhone's own Wi-Fi/4G IP — bypassing Vercel datacenter bot checks and CORS.
-//
-// Uses VISIONOS as the primary client because it returns audio/mp4 (itag 140) URLs that
-// accept AppleCoreMedia requests BOTH with and without a Range header (200/206), plus
-// native Apple HLS (hlsManifestUrl) as a reliable fallback for iOS AVPlayer.
+// 1. Exposes CisumNative plugin (ASWebAuthenticationSession + native AVPlayer HLS audio)
+// 2. Resolves relative /api/* paths to the deployed Vercel backend inside capacitor://localhost
+// 3. Extracts YouTube audio streams via CapacitorHttp (native Swift URLSession) using the
+//    iPhone's own Wi-Fi/4G IP, prioritizing pure audio-only Apple HLS (.m3u8) from VISIONOS.
 
-import { Capacitor, CapacitorHttp } from '@capacitor/core';
+import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
+
+export const CisumNative = registerPlugin('CisumNative');
 
 const API_BASE_URL = 'https://cisum-music.vercel.app';
 const CACHE_TTL = 30 * 60 * 1000;
@@ -117,47 +116,83 @@ async function fetchVisitorData(forceRefresh = false) {
   return null;
 }
 
-function collectAudioCandidates(streamingData) {
+async function resolveAudioOnlyHlsUrl(masterHlsUrl) {
+  if (!masterHlsUrl) return null;
+  try {
+    const res = await CapacitorHttp.request({
+      method: 'GET',
+      url: masterHlsUrl,
+      responseType: 'text',
+      headers: {
+        'User-Agent': 'AppleCoreMedia/1.0.0.22B83 (iPhone; U; CPU OS 18_1 like Mac OS X; vi_vn)'
+      }
+    });
+    const masterText = typeof res.data === 'string' ? res.data : '';
+    if (!masterText.includes('#EXTM3U')) return null;
+
+    // Prefer high-quality audio group 234 (AAC ~128kbps), else any audio-only rendition
+    const match234 = masterText.match(
+      /#EXT-X-MEDIA:URI="([^"]+)",TYPE=AUDIO,GROUP-ID="234"/
+    );
+    if (match234?.[1]) return match234[1];
+
+    const matchAny = masterText.match(/#EXT-X-MEDIA:URI="([^"]+)",TYPE=AUDIO/);
+    if (matchAny?.[1]) return matchAny[1];
+  } catch (err) {
+    console.warn('Could not parse HLS master playlist:', err?.message || err);
+  }
+  return null;
+}
+
+async function collectAudioCandidates(streamingData) {
   const candidates = [];
+  const add = (url) => {
+    if (url && typeof url === 'string' && !candidates.includes(url)) {
+      candidates.push(url);
+    }
+  };
+
+  // 1. Pure audio-only Apple HLS (.m3u8 VOD .ts segments — best for native AVPlayer)
+  if (streamingData?.hlsManifestUrl) {
+    const audioOnlyHls = await resolveAudioOnlyHlsUrl(streamingData.hlsManifestUrl);
+    add(audioOnlyHls);
+    // 2. Master HLS manifest as fallback
+    add(streamingData.hlsManifestUrl);
+  }
+
   const adaptive = streamingData?.adaptiveFormats || [];
   const progressive = streamingData?.formats || [];
   const audioFormats = adaptive.filter((f) => f && f.mimeType?.startsWith('audio/') && f.url);
 
-  // 1. Prefer itag 140 (AAC / audio/mp4)
+  // 3. Direct audio/mp4 (itag 140)
   const a140 = audioFormats.find((f) => f.itag === 140);
-  if (a140?.url) candidates.push(a140.url);
+  add(a140?.url);
 
-  // 2. Other audio/mp4 formats
+  // 4. Other audio/mp4
   const otherMp4 = audioFormats.find(
     (f) => f.itag !== 140 && f.mimeType?.includes('audio/mp4')
   );
-  if (otherMp4?.url) candidates.push(otherMp4.url);
+  add(otherMp4?.url);
 
-  // 3. Native Apple HLS manifest (excellent iOS AVPlayer compatibility)
-  if (streamingData?.hlsManifestUrl) {
-    candidates.push(streamingData.hlsManifestUrl);
-  }
-
-  // 4. Progressive mp4 fallback (itag 18) if available
+  // 5. Progressive mp4 fallback (itag 18)
   const prog18 = progressive.find((f) => f && f.itag === 18 && f.url);
-  if (prog18?.url) candidates.push(prog18.url);
+  add(prog18?.url);
 
-  // 5. Any remaining audio stream
-  const firstAudio = audioFormats[0];
-  if (firstAudio?.url && !candidates.includes(firstAudio.url)) {
-    candidates.push(firstAudio.url);
-  }
+  // 6. Any remaining audio stream
+  add(audioFormats[0]?.url);
 
   return candidates;
 }
 
 export async function extractNativeAudioCandidates(videoId, { forceRefresh = false } = {}) {
-  if (!isNativeIOS() || !videoId) return [];
+  if (!isNativeIOS() || !videoId) {
+    return { urls: [], error: 'Not running on native iOS or missing video ID' };
+  }
 
   if (!forceRefresh) {
     const cached = audioUrlCache.get(videoId);
     if (cached && Date.now() - cached.timestamp < CACHE_TTL && cached.urls?.length) {
-      return cached.urls;
+      return { urls: cached.urls, error: null };
     }
   } else {
     audioUrlCache.delete(videoId);
@@ -196,10 +231,10 @@ export async function extractNativeAudioCandidates(videoId, { forceRefresh = fal
       });
 
       const data = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
-      const urls = collectAudioCandidates(data?.streamingData);
+      const urls = await collectAudioCandidates(data?.streamingData);
       if (urls.length > 0) {
         audioUrlCache.set(videoId, { urls, timestamp: Date.now() });
-        return urls;
+        return { urls, error: null };
       }
 
       const status = data?.playabilityStatus?.status || 'UNKNOWN';
@@ -210,11 +245,12 @@ export async function extractNativeAudioCandidates(videoId, { forceRefresh = fal
     }
   }
 
-  console.warn('Native YouTube extraction failed:', errors.join('; '));
-  return [];
+  const errorMsg = errors.join('; ') || 'No playable audio streams found';
+  console.warn('Native YouTube extraction failed:', errorMsg);
+  return { urls: [], error: errorMsg };
 }
 
 export async function extractNativeAudioUrl(videoId, opts) {
-  const urls = await extractNativeAudioCandidates(videoId, opts);
+  const { urls } = await extractNativeAudioCandidates(videoId, opts);
   return urls[0] || null;
 }

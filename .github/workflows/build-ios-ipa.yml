@@ -11,6 +11,7 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'capacitor.config.json'
+      - 'ios-native/**'
       - '.github/workflows/build-ios-ipa.yml'
 
 jobs:
@@ -40,6 +41,8 @@ jobs:
           rm -rf ios
           npx cap add ios
           npx cap sync ios
+          cp ios-native/CapacitorView.swift ios/App/App/CapacitorView.swift
+          echo "Installed native Swift CisumNativePlugin into ios/App/App/CapacitorView.swift"
 
       - name: Patch Info.plist for background audio playback
         run: |

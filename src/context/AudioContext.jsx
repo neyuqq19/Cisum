@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import { apiUrl, isNativeIOS, extractNativeAudioCandidates, clearCachedAudioUrl } from '../services/nativeAudio';
+import { CisumNative, apiUrl, isNativeIOS, extractNativeAudioCandidates, clearCachedAudioUrl } from '../services/nativeAudio';
 
 const AudioContext = createContext(null);
 
@@ -57,9 +57,20 @@ export function AudioProvider({ children }) {
   // Trạng thái giao diện
   const [isFullscreenOpen, setIsFullscreenOpen] = useState(false);
   const [isVisualizerActive, setIsVisualizerActive] = useState(false);
+  const [playbackError, setPlaybackError] = useState('');
 
   const progressIntervalRef = useRef(null);
   const isHandlingTrackEndRef = useRef(false);
+  const errorTimerRef = useRef(null);
+  const currentTimeRef = useRef(0);
+
+  const showPlaybackError = useCallback((msg) => {
+    setPlaybackError(msg || 'Không thể phát bài hát này.');
+    if (errorTimerRef.current) clearTimeout(errorTimerRef.current);
+    errorTimerRef.current = setTimeout(() => {
+      setPlaybackError('');
+    }, 6000);
+  }, []);
 
   // Shuffle Deck & History Stack: giải quyết triệt để vấn đề lặp bài
   const shuffleQueueRef = useRef([]); // Mảng index các bài còn lại chưa phát trong chu kỳ hiện tại
@@ -295,8 +306,75 @@ export function AudioProvider({ children }) {
     }
   };
 
+  useEffect(() => { currentTimeRef.current = currentTime; }, [currentTime]);
+
+  // === Native iOS AVPlayer Events (Lock Screen, AirPods, timeupdate, ended) ===
+  useEffect(() => {
+    if (!isNativeIOS()) return;
+
+    const handles = [];
+    let cancelled = false;
+
+    const register = (eventName, cb) => {
+      CisumNative.addListener(eventName, cb)
+        .then((handle) => {
+          if (cancelled) {
+            handle?.remove?.();
+          } else {
+            handles.push(handle);
+          }
+        })
+        .catch(() => {});
+    };
+
+    register('timeupdate', (data) => {
+      if (typeof data?.currentTime === 'number' && isFinite(data.currentTime)) {
+        setCurrentTime(data.currentTime);
+        currentTimeRef.current = data.currentTime;
+      }
+      if (typeof data?.duration === 'number' && isFinite(data.duration) && data.duration > 0) {
+        setDuration(data.duration);
+      }
+      if (typeof data?.isPlaying === 'boolean' && !isHandlingTrackEndRef.current) {
+        setIsPlaying(data.isPlaying);
+      }
+    });
+
+    register('ended', () => {
+      handleTrackEndedRef.current?.();
+    });
+
+    register('remoteCommand', (data) => {
+      const action = data?.action;
+      if (action === 'play') {
+        isUserPausedRef.current = false;
+        setIsPlaying(true);
+      } else if (action === 'pause') {
+        isUserPausedRef.current = true;
+        setIsPlaying(false);
+      } else if (action === 'toggle') {
+        togglePlayRef.current?.();
+      } else if (action === 'next') {
+        playNextRef.current?.();
+      } else if (action === 'previous') {
+        playPreviousRef.current?.();
+      } else if (action === 'seek' && typeof data?.time === 'number') {
+        setCurrentTime(data.time);
+        currentTimeRef.current = data.time;
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      handles.forEach((h) => h?.remove?.());
+    };
+  }, []);
+
   // === 3. Cập nhật tiến trình & Lock Screen ===
   useEffect(() => {
+    if (isNativeIOS() && useNativeAudioRef.current) {
+      return;
+    }
     if (isPlaying) {
       progressIntervalRef.current = setInterval(() => {
         try {
@@ -358,6 +436,7 @@ export function AudioProvider({ children }) {
   // === Tự động duy trì phát nhạc ngầm khi thu nhỏ cửa sổ / chuyển app trên Desktop & Mobile ===
   useEffect(() => {
     const handleVisibility = () => {
+      if (isNativeIOS() && useNativeAudioRef.current) return;
       if (document.visibilityState === 'hidden') {
         // Cửa sổ bị thu nhỏ hoặc chuyển tab ngầm
         if (isPlayingRef.current && !isUserPausedRef.current) {
@@ -509,7 +588,11 @@ export function AudioProvider({ children }) {
       }
     }
 
-    // Dừng cả 2 player trước khi phát bài mới
+    // Dừng player trước khi phát bài mới
+    setPlaybackError('');
+    if (isNativeIOS()) {
+      CisumNative.stop().catch(() => {});
+    }
     if (audioRef.current) {
       audioRef.current.pause();
     }
@@ -519,53 +602,74 @@ export function AudioProvider({ children }) {
 
     const videoId = activeTrack.youtubeId || activeTrack.id;
 
-    // Trên iOS app (Capacitor): gọi thẳng YouTube InnerTube bằng IP iPhone qua CapacitorHttp
-    // Ưu tiên VISIONOS (hỗ trợ cả audio/mp4 không cần Range lẫn native Apple HLS .m3u8)
-    // để phát <audio> mượt, hỗ trợ tắt màn hình, công tắc im lặng & điều khiển Lock Screen
+    // Trên iOS app (Capacitor): dùng native Swift AVPlayer + pure audio-only HLS (.m3u8) từ VISIONOS
+    // Phát nền thật khi tắt màn hình, AirPods & Lock Screen hoạt động mượt như app gốc
     if (isNativeIOS()) {
-      const audio = audioRef.current;
-      if (audio) {
-        const tryPlayCandidates = async (urls) => {
-          for (const candidateUrl of urls) {
-            try {
-              audio.src = candidateUrl;
-              audio.load();
-              setUseNativeAudio(true);
-              const playPromise = audio.play();
-              if (playPromise !== undefined) await playPromise;
-              setIsPlaying(true);
-              isHandlingTrackEndRef.current = false;
-              return true;
-            } catch (err) {
-              if (err?.name === 'AbortError') return 'aborted';
-              console.warn('Candidate stream failed, trying next:', err?.message || err);
+      const tryNativeSwiftCandidates = async (urls) => {
+        let lastErr = '';
+        for (const candidateUrl of urls) {
+          try {
+            const res = await CisumNative.playAudio({
+              url: candidateUrl,
+              title: activeTrack.title || 'Cisum',
+              artist: activeTrack.artist || '',
+              artworkUrl: activeTrack.thumbnail || '',
+              duration: activeTrack.duration || 0
+            });
+            setUseNativeAudio(true);
+            setIsPlaying(true);
+            setPlaybackError('');
+            if (typeof res?.duration === 'number' && isFinite(res.duration) && res.duration > 0) {
+              setDuration(res.duration);
             }
+            CisumNative.setVolume({ volume: isMutedRef.current ? 0 : (volumeRef.current ?? 0.8) }).catch(() => {});
+            isHandlingTrackEndRef.current = false;
+            return { ok: true };
+          } catch (err) {
+            if (err?.code === 'ABORTED') return { aborted: true };
+            lastErr = err?.message || String(err);
+            console.warn('Native AVPlayer candidate failed, trying next:', lastErr);
           }
-          return false;
-        };
-
-        isTryingNativeCandidatesRef.current = true;
-        try {
-          let candidates = await extractNativeAudioCandidates(videoId);
-          if (candidates.length > 0) {
-            const firstResult = await tryPlayCandidates(candidates);
-            if (firstResult === true || firstResult === 'aborted') return;
-          }
-
-          // Retry once with refreshed visitorData & stream URLs
-          candidates = await extractNativeAudioCandidates(videoId, { forceRefresh: true });
-          if (candidates.length > 0) {
-            const retryResult = await tryPlayCandidates(candidates);
-            if (retryResult === true || retryResult === 'aborted') return;
-          }
-        } catch (iosErr) {
-          if (iosErr?.name === 'AbortError') return;
-          console.warn('Native iOS audio play failed, falling back to YouTube IFrame:', iosErr?.message || iosErr);
-        } finally {
-          isTryingNativeCandidatesRef.current = false;
         }
+        return { ok: false, error: lastErr };
+      };
+
+      isTryingNativeCandidatesRef.current = true;
+      try {
+        let extracted = await extractNativeAudioCandidates(videoId);
+        let lastError = extracted.error || '';
+        if (extracted.urls.length > 0) {
+          const first = await tryNativeSwiftCandidates(extracted.urls);
+          if (first.ok || first.aborted) return;
+          lastError = first.error || lastError;
+        }
+
+        // Retry once with refreshed visitorData & stream URLs
+        extracted = await extractNativeAudioCandidates(videoId, { forceRefresh: true });
+        if (extracted.urls.length > 0) {
+          const retry = await tryNativeSwiftCandidates(extracted.urls);
+          if (retry.ok || retry.aborted) return;
+          lastError = retry.error || lastError;
+        } else if (extracted.error) {
+          lastError = extracted.error;
+        }
+
+        showPlaybackError(`Không phát được bài này: ${lastError || 'Không tìm thấy nguồn âm thanh.'}`);
+      } catch (iosErr) {
+        if (iosErr?.code === 'ABORTED' || iosErr?.name === 'AbortError') return;
+        const msg = iosErr?.message || String(iosErr);
+        console.warn('Native iOS AVPlayer error:', msg);
+        showPlaybackError(`Không phát được bài này: ${msg}`);
+      } finally {
+        isTryingNativeCandidatesRef.current = false;
       }
-      playWithYouTubeFallback(videoId);
+
+      if (ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
+        playWithYouTubeFallback(videoId);
+      } else {
+        setIsPlaying(false);
+        isHandlingTrackEndRef.current = false;
+      }
       return;
     }
 
@@ -688,7 +792,9 @@ export function AudioProvider({ children }) {
     const isNative = useNativeAudioRef.current;
 
     let currentSec = 0;
-    if (isNative && currentAudio) {
+    if (isNativeIOS() && isNative) {
+      currentSec = currentTimeRef.current || 0;
+    } else if (isNative && currentAudio) {
       currentSec = currentAudio.currentTime || 0;
     } else if (currentYt && currentYt.getCurrentTime) {
       try { currentSec = currentYt.getCurrentTime() || 0; } catch (e) {}
@@ -736,7 +842,13 @@ export function AudioProvider({ children }) {
     const currentRepeat = repeatModeRef.current;
     if (currentRepeat === 'one') {
       const isNative = useNativeAudioRef.current;
-      if (isNative && audioRef.current) {
+      if (isNativeIOS() && isNative) {
+        CisumNative.seek({ time: 0 })
+          .then(() => CisumNative.resume())
+          .finally(() => {
+            isHandlingTrackEndRef.current = false;
+          });
+      } else if (isNative && audioRef.current) {
         audioRef.current.currentTime = 0;
         audioRef.current.play().then(() => {
           isHandlingTrackEndRef.current = false;
@@ -768,7 +880,9 @@ export function AudioProvider({ children }) {
 
     if (isPlaying) {
       isUserPausedRef.current = true; // Người dùng chủ động bấm tạm dừng
-      if (useNativeAudioRef.current && audioRef.current) {
+      if (isNativeIOS() && useNativeAudioRef.current) {
+        CisumNative.pause().catch(() => {});
+      } else if (useNativeAudioRef.current && audioRef.current) {
         audioRef.current.pause();
       } else if (ytPlayerRef.current && ytPlayerRef.current.pauseVideo) {
         try { ytPlayerRef.current.pauseVideo(); } catch (e) {}
@@ -776,7 +890,9 @@ export function AudioProvider({ children }) {
       setIsPlaying(false);
     } else {
       isUserPausedRef.current = false; // Người dùng chủ động bấm tiếp tục
-      if (useNativeAudioRef.current && audioRef.current) {
+      if (isNativeIOS() && useNativeAudioRef.current) {
+        CisumNative.resume().catch(() => {});
+      } else if (useNativeAudioRef.current && audioRef.current) {
         audioRef.current.play().catch(() => {});
       } else if (ytPlayerRef.current && ytPlayerRef.current.playVideo) {
         try { ytPlayerRef.current.playVideo(); } catch (e) {}
@@ -788,7 +904,11 @@ export function AudioProvider({ children }) {
 
   // Tua đến vị trí cụ thể
   const seek = (timeInSeconds) => {
-    if (useNativeAudioRef.current && audioRef.current) {
+    if (isNativeIOS() && useNativeAudioRef.current) {
+      CisumNative.seek({ time: timeInSeconds }).catch(() => {});
+      setCurrentTime(timeInSeconds);
+      currentTimeRef.current = timeInSeconds;
+    } else if (useNativeAudioRef.current && audioRef.current) {
       audioRef.current.currentTime = timeInSeconds;
       setCurrentTime(timeInSeconds);
     } else if (ytPlayerRef.current && ytPlayerRef.current.seekTo) {
@@ -832,6 +952,9 @@ export function AudioProvider({ children }) {
     setVolumeState(val);
     volumeRef.current = val;
 
+    if (isNativeIOS()) {
+      CisumNative.setVolume({ volume: val }).catch(() => {});
+    }
     if (audioRef.current) {
       audioRef.current.volume = val;
     }
@@ -855,6 +978,7 @@ export function AudioProvider({ children }) {
     if (isMutedRef.current) {
       setIsMuted(false);
       isMutedRef.current = false;
+      if (isNativeIOS()) CisumNative.setVolume({ volume: volumeRef.current ?? 0.8 }).catch(() => {});
       if (audioRef.current) audioRef.current.muted = false;
       if (ytPlayerRef.current && ytPlayerRef.current.unMute) {
         try {
@@ -865,6 +989,7 @@ export function AudioProvider({ children }) {
     } else {
       setIsMuted(true);
       isMutedRef.current = true;
+      if (isNativeIOS()) CisumNative.setVolume({ volume: 0 }).catch(() => {});
       if (audioRef.current) audioRef.current.muted = true;
       if (ytPlayerRef.current && ytPlayerRef.current.mute) {
         try {
@@ -954,9 +1079,37 @@ export function AudioProvider({ children }) {
       setIsShuffle: setShuffleMode,
       toggleRepeat,
       formatTime,
-      setQueue
+      setQueue,
+      playbackError
     }}>
       {children}
+
+      {playbackError && (
+        <div
+          role="alert"
+          onClick={() => setPlaybackError('')}
+          style={{
+            position: 'fixed',
+            top: 'calc(16px + env(safe-area-inset-top, 0px))',
+            left: '16px',
+            right: '16px',
+            maxWidth: '480px',
+            margin: '0 auto',
+            padding: '10px 14px',
+            backgroundColor: '#19191b',
+            border: '1px solid rgba(229, 72, 77, 0.45)',
+            borderRadius: '10px',
+            color: '#f3a1a4',
+            fontSize: '13px',
+            lineHeight: 1.4,
+            zIndex: 500,
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.5)',
+            cursor: 'pointer'
+          }}
+        >
+          {playbackError}
+        </div>
+      )}
 
       {/* YouTube Iframe Player Container (Fallback khi native audio không khả dụng) */}
       <div 
