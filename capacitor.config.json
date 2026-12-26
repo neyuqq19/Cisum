@@ -1,0 +1,15 @@
+{
+  "appId": "com.neyuq19.cisum",
+  "appName": "Cisum",
+  "webDir": "dist",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#0f0f10",
+    "preferredContentMode": "mobile"
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": false
+    }
+  }
+}

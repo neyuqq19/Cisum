@@ -3,6 +3,7 @@ import { useLibrary } from '../context/LibraryContext';
 import { useAudio } from '../context/AudioContext';
 import PlaylistCard from '../components/PlaylistCard';
 import TrackItem from '../components/TrackItem';
+import { apiUrl } from '../services/nativeAudio';
 import { Heart, Play, Search, Link as LinkIcon } from 'lucide-react';
 
 export default function HomeView({ onOpenPasteModal }) {
@@ -13,7 +14,7 @@ export default function HomeView({ onOpenPasteModal }) {
   useEffect(() => {
     async function fetchTrending() {
       try {
-        const res = await fetch('/api/trending');
+        const res = await fetch(apiUrl('/api/trending'));
         if (res.ok) {
           const data = await res.json();
           if (data.results?.length) setTrendingTracks(data.results);

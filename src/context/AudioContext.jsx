@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import { apiUrl, isNativeIOS, extractNativeAudioUrl, clearCachedAudioUrl } from '../services/nativeAudio';
 
 const AudioContext = createContext(null);
 
@@ -190,8 +191,12 @@ export function AudioProvider({ children }) {
     audio.addEventListener('error', (e) => {
       if (!audio.getAttribute('src')) return;
       console.warn('Native audio error, falling back to YouTube IFrame:', e);
-      streamProxyDisabledUntilRef.current = Date.now() + 5 * 60 * 1000;
       const track = currentTrackRef.current;
+      if (isNativeIOS()) {
+        if (track) clearCachedAudioUrl(track.youtubeId || track.id);
+      } else {
+        streamProxyDisabledUntilRef.current = Date.now() + 5 * 60 * 1000;
+      }
       if (track) {
         const videoId = track.youtubeId || track.id;
         playWithYouTubeFallback(videoId);
@@ -440,7 +445,7 @@ export function AudioProvider({ children }) {
       if (!activeTrack.youtubeId) {
         try {
           const query = activeTrack.query || `${activeTrack.title} ${activeTrack.artist}`;
-          const matchRes = await fetch(`/api/match-youtube?q=${encodeURIComponent(query)}`);
+          const matchRes = await fetch(apiUrl(`/api/match-youtube?q=${encodeURIComponent(query)}`));
           if (matchRes.ok) {
             const ytData = await matchRes.json();
             activeTrack.youtubeId = ytData.id;
@@ -512,15 +517,55 @@ export function AudioProvider({ children }) {
 
     const videoId = activeTrack.youtubeId || activeTrack.id;
 
-    // Fallback ngay sang YouTube IFrame nếu /api/stream đang trong thời gian cooldown
+    // Trên iOS app (Capacitor): gọi thẳng YouTube InnerTube bằng IP iPhone qua CapacitorHttp
+    // để phát <audio> m4a gốc, hỗ trợ tắt màn hình & điều khiển Lock Screen mà không bị chặn IP server
+    if (isNativeIOS()) {
+      const audio = audioRef.current;
+      if (audio) {
+        try {
+          let directUrl = await extractNativeAudioUrl(videoId);
+          if (directUrl) {
+            audio.src = directUrl;
+            setUseNativeAudio(true);
+            try {
+              const playPromise = audio.play();
+              if (playPromise !== undefined) await playPromise;
+              setIsPlaying(true);
+              isHandlingTrackEndRef.current = false;
+              return;
+            } catch (firstPlayErr) {
+              if (firstPlayErr?.name === 'AbortError') return;
+              // Retry once with a fresh extracted URL if the cached URL expired
+              directUrl = await extractNativeAudioUrl(videoId, { forceRefresh: true });
+              if (directUrl) {
+                audio.src = directUrl;
+                const retryPromise = audio.play();
+                if (retryPromise !== undefined) await retryPromise;
+                setIsPlaying(true);
+                isHandlingTrackEndRef.current = false;
+                return;
+              }
+              throw firstPlayErr;
+            }
+          }
+        } catch (iosErr) {
+          if (iosErr?.name === 'AbortError') return;
+          console.warn('Native iOS audio play failed, falling back to YouTube IFrame:', iosErr?.message || iosErr);
+        }
+      }
+      playWithYouTubeFallback(videoId);
+      return;
+    }
+
+    // Web / Electron: Fallback ngay sang YouTube IFrame nếu /api/stream đang trong thời gian cooldown
     if (Date.now() < streamProxyDisabledUntilRef.current) {
       playWithYouTubeFallback(videoId);
       return;
     }
 
-    // Thử native audio trước (cho background play trên iOS)
+    // Thử native audio trước (cho background play trên iOS PWA / Electron)
     try {
-      const streamUrl = `/api/stream?id=${videoId}`;
+      const streamUrl = apiUrl(`/api/stream?id=${videoId}`);
       const audio = audioRef.current;
       if (audio) {
         audio.src = streamUrl;

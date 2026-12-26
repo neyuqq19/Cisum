@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import TrackItem from '../components/TrackItem';
+import { apiUrl } from '../services/nativeAudio';
 import { Search as SearchIcon, X, Loader2, Music2, ArrowUpRight } from 'lucide-react';
 
 const SUGGEST_CHIPS = [
@@ -41,7 +42,7 @@ export default function SearchView() {
     setHasSearched(true);
 
     try {
-      const res = await fetch(`/api/search?q=${encodeURIComponent(searchQuery.trim())}`);
+      const res = await fetch(apiUrl(`/api/search?q=${encodeURIComponent(searchQuery.trim())}`));
       if (res.ok) {
         const data = await res.json();
         setResults(data.results || []);

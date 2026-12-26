@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useLibrary } from '../context/LibraryContext';
+import { apiUrl } from '../services/nativeAudio';
 import { X, Loader2, Check, Key, ChevronDown, ChevronUp, AlertCircle } from 'lucide-react';
 
 export default function SpotifyImportModal({ isOpen, onClose }) {
@@ -39,7 +40,7 @@ export default function SpotifyImportModal({ isOpen, onClose }) {
     setPreview(null);
 
     try {
-      let fetchUrl = `/api/spotify-import?url=${encodeURIComponent(url.trim())}`;
+      let fetchUrl = apiUrl(`/api/spotify-import?url=${encodeURIComponent(url.trim())}`);
       if (clientId.trim() && clientSecret.trim()) {
         fetchUrl += `&clientId=${encodeURIComponent(clientId.trim())}&clientSecret=${encodeURIComponent(clientSecret.trim())}`;
       }

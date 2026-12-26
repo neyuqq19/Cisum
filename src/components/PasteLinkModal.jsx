@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useLibrary } from '../context/LibraryContext';
 import { useAudio } from '../context/AudioContext';
+import { apiUrl } from '../services/nativeAudio';
 import { X, Link as LinkIcon, Loader2, Play, Check } from 'lucide-react';
 
 export default function PasteLinkModal({ isOpen, onClose }) {
@@ -25,7 +26,7 @@ export default function PasteLinkModal({ isOpen, onClose }) {
     try {
       let trackData = null;
       try {
-        const res = await fetch(`/api/resolve?url=${encodeURIComponent(url.trim())}`);
+        const res = await fetch(apiUrl(`/api/resolve?url=${encodeURIComponent(url.trim())}`));
         if (res.ok) {
           trackData = await res.json();
         }
