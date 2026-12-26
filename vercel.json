@@ -3,6 +3,14 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/__/auth/(.*)",
+      "destination": "https://cisum-5707d.firebaseapp.com/__/auth/$1"
+    },
+    {
+      "source": "/__/firebase/(.*)",
+      "destination": "https://cisum-5707d.firebaseapp.com/__/firebase/$1"
+    },
+    {
       "source": "/api/stream",
       "destination": "/api/stream"
     },

@@ -91,6 +91,7 @@
       padding: 12px;
       border-radius: 8px;
       display: none;
+      word-break: break-word;
     }
     .status-success {
       display: block;
@@ -128,13 +129,24 @@
 
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-    import { getAuth, GoogleAuthProvider, signInWithPopup } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+    import {
+      getAuth,
+      GoogleAuthProvider,
+      signInWithPopup,
+      signInWithRedirect,
+      getRedirectResult
+    } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 
     const urlParams = new URLSearchParams(window.location.search);
     const callbackPort = urlParams.get('port');
-    const platform = urlParams.get('platform');
-    const state = urlParams.get('state') || '';
+    const platform = urlParams.get('platform') || sessionStorage.getItem('cisum_auth_platform') || '';
+    const state = urlParams.get('state') || sessionStorage.getItem('cisum_auth_state') || '';
     const isIOS = platform === 'ios';
+
+    if (isIOS) {
+      sessionStorage.setItem('cisum_auth_platform', 'ios');
+      if (state) sessionStorage.setItem('cisum_auth_state', state);
+    }
 
     const titleEl = document.getElementById('auth-title');
     if (isIOS) {
@@ -143,9 +155,12 @@
       titleEl.innerText = 'Đăng nhập Cisum Desktop';
     }
 
+    // On iOS ASWebAuthenticationSession, popups are blocked and cross-origin redirect
+    // loses sessionStorage ("missing initial state"). Using same-origin authDomain proxied
+    // via vercel.json (/__/auth/*) keeps signInWithRedirect 100% same-origin.
     const config = {
       apiKey: "AIzaSyB63-9WCBlX5XowXq6AwyeIfmghb9QSn8s",
-      authDomain: "cisum-5707d.firebaseapp.com",
+      authDomain: isIOS ? window.location.host : "cisum-5707d.firebaseapp.com",
       projectId: "cisum-5707d",
       storageBucket: "cisum-5707d.firebasestorage.app",
       messagingSenderId: "661447082751",
@@ -158,6 +173,54 @@
     const returnBtn = document.getElementById('btn-return');
     const status = document.getElementById('status');
 
+    function finishIOSAuth(result) {
+      const oauthCred = GoogleAuthProvider.credentialFromResult(result);
+      if (!oauthCred?.idToken) {
+        throw new Error('Không nhận được mã xác thực Google (idToken).');
+      }
+      const savedState = sessionStorage.getItem('cisum_auth_state') || state || '';
+      sessionStorage.removeItem('cisum_auth_state');
+      sessionStorage.removeItem('cisum_auth_platform');
+
+      const qs = new URLSearchParams();
+      qs.set('state', savedState);
+      qs.set('idToken', oauthCred.idToken);
+      if (oauthCred.accessToken) qs.set('accessToken', oauthCred.accessToken);
+      const deepLink = `cisum://auth?${qs.toString()}`;
+
+      returnBtn.href = deepLink;
+      returnBtn.className = 'btn-return visible';
+      status.className = 'status-box status-success';
+      status.innerText = 'Đăng nhập thành công. Đang quay lại ứng dụng Cisum.';
+
+      window.location.href = deepLink;
+    }
+
+    function createProvider() {
+      const provider = new GoogleAuthProvider();
+      provider.addScope('openid');
+      provider.addScope('email');
+      provider.addScope('profile');
+      provider.setCustomParameters({ prompt: 'select_account' });
+      return provider;
+    }
+
+    // Complete redirect sign-in on iOS when returning from Google OAuth
+    if (isIOS) {
+      getRedirectResult(auth)
+        .then((result) => {
+          if (result) {
+            btn.disabled = true;
+            finishIOSAuth(result);
+          }
+        })
+        .catch((err) => {
+          btn.disabled = false;
+          status.className = 'status-box status-error';
+          status.innerText = 'Lỗi: ' + (err.message || 'Không thể hoàn tất đăng nhập Google');
+        });
+    }
+
     async function handleLogin() {
       btn.disabled = true;
       returnBtn.className = 'btn-return';
@@ -165,35 +228,18 @@
       status.innerText = '';
 
       try {
-        const provider = new GoogleAuthProvider();
-        provider.addScope('openid');
-        provider.addScope('email');
-        provider.addScope('profile');
-        provider.setCustomParameters({ prompt: 'select_account' });
+        const provider = createProvider();
+
+        if (isIOS) {
+          if (state) sessionStorage.setItem('cisum_auth_state', state);
+          sessionStorage.setItem('cisum_auth_platform', 'ios');
+          await signInWithRedirect(auth, provider);
+          return;
+        }
 
         const result = await signInWithPopup(auth, provider);
         const userJson = result.user.toJSON();
         const firebaseIdToken = await result.user.getIdToken();
-        const oauthCred = GoogleAuthProvider.credentialFromResult(result);
-
-        if (isIOS) {
-          if (!oauthCred?.idToken) {
-            throw new Error('Không nhận được mã xác thực Google (idToken).');
-          }
-          const qs = new URLSearchParams();
-          qs.set('state', state);
-          qs.set('idToken', oauthCred.idToken);
-          if (oauthCred.accessToken) qs.set('accessToken', oauthCred.accessToken);
-          const deepLink = `cisum://auth?${qs.toString()}`;
-
-          returnBtn.href = deepLink;
-          returnBtn.className = 'btn-return visible';
-          status.className = 'status-box status-success';
-          status.innerText = 'Đăng nhập thành công. Đang quay lại ứng dụng Cisum.';
-
-          window.location.href = deepLink;
-          return;
-        }
 
         status.className = 'status-box status-success';
         status.innerText = 'Đăng nhập thành công. Đang đồng bộ với ứng dụng Cisum.';
@@ -229,8 +275,7 @@
 
     btn.addEventListener('click', handleLogin);
 
-    // Electron opens this page specifically to auto-start login.
-    // On iOS Safari, popup must be initiated directly by a user tap.
+    // Electron opens this page specifically to auto-start popup login.
     if (!isIOS) {
       setTimeout(() => {
         handleLogin();
