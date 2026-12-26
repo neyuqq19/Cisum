@@ -67,6 +67,8 @@ export function AudioProvider({ children }) {
   // Quản lý trạng thái chạy ngầm & phân biệt người dùng chủ động Pause hay do hệ thống
   const isPlayingRef = useRef(isPlaying);
   const isUserPausedRef = useRef(false);
+  const streamProxyDisabledUntilRef = useRef(0);
+  const pendingYoutubeVideoIdRef = useRef(null);
 
   // Refs luôn được cập nhật để tránh Stale Closure trong các Event Listener
   const queueRef = useRef(queue);
@@ -123,6 +125,27 @@ export function AudioProvider({ children }) {
     }
   }, []);
 
+  const playWithYouTubeFallback = useCallback((videoId) => {
+    if (!videoId) {
+      isHandlingTrackEndRef.current = false;
+      return;
+    }
+    setUseNativeAudio(false);
+    if (ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
+      pendingYoutubeVideoIdRef.current = null;
+      try {
+        ytPlayerRef.current.loadVideoById(videoId);
+        ytPlayerRef.current.playVideo();
+        setIsPlaying(true);
+      } catch (ytErr) {
+        console.error('YouTube fallback play failed:', ytErr);
+      }
+    } else {
+      pendingYoutubeVideoIdRef.current = videoId;
+    }
+    isHandlingTrackEndRef.current = false;
+  }, []);
+
   // === 1. Khởi tạo Native Audio Element ===
   useEffect(() => {
     const audio = new Audio();
@@ -137,6 +160,7 @@ export function AudioProvider({ children }) {
 
     // Audio event listeners
     audio.addEventListener('playing', () => {
+      streamProxyDisabledUntilRef.current = 0;
       setIsPlaying(true);
       isHandlingTrackEndRef.current = false;
     });
@@ -164,23 +188,16 @@ export function AudioProvider({ children }) {
     });
 
     audio.addEventListener('error', (e) => {
+      if (!audio.getAttribute('src')) return;
       console.warn('Native audio error, falling back to YouTube IFrame:', e);
-      // Fallback sang YouTube IFrame nếu native audio lỗi
+      streamProxyDisabledUntilRef.current = Date.now() + 5 * 60 * 1000;
       const track = currentTrackRef.current;
       if (track) {
         const videoId = track.youtubeId || track.id;
-        setUseNativeAudio(false);
-        if (ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
-          try {
-            ytPlayerRef.current.loadVideoById(videoId);
-            ytPlayerRef.current.playVideo();
-            setIsPlaying(true);
-          } catch (ytErr) {
-            console.error('YouTube fallback play failed:', ytErr);
-          }
-        }
+        playWithYouTubeFallback(videoId);
+      } else {
+        isHandlingTrackEndRef.current = false;
       }
-      isHandlingTrackEndRef.current = false;
     });
 
     setIsPlayerReady(true);
@@ -232,6 +249,17 @@ export function AudioProvider({ children }) {
           onReady: () => {
             ytPlayerRef.current = ytPlayer;
             ytPlayer.setVolume((volumeRef.current || 0.8) * 100);
+            if (pendingYoutubeVideoIdRef.current) {
+              const pendingId = pendingYoutubeVideoIdRef.current;
+              pendingYoutubeVideoIdRef.current = null;
+              try {
+                ytPlayer.loadVideoById(pendingId);
+                ytPlayer.playVideo();
+                setIsPlaying(true);
+              } catch (err) {
+                console.error('YouTube pending fallback play failed:', err);
+              }
+            }
           },
           onStateChange: (event) => {
             // Chỉ xử lý khi đang dùng YouTube mode (Fallback)
@@ -484,16 +512,11 @@ export function AudioProvider({ children }) {
 
     const videoId = activeTrack.youtubeId || activeTrack.id;
 
-    // Fallback sang YouTube IFrame
-    const startYouTubeFallback = () => {
-      setUseNativeAudio(false);
-      if (ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
-        ytPlayerRef.current.loadVideoById(videoId);
-        ytPlayerRef.current.playVideo();
-        setIsPlaying(true);
-      }
-      isHandlingTrackEndRef.current = false;
-    };
+    // Fallback ngay sang YouTube IFrame nếu /api/stream đang trong thời gian cooldown
+    if (Date.now() < streamProxyDisabledUntilRef.current) {
+      playWithYouTubeFallback(videoId);
+      return;
+    }
 
     // Thử native audio trước (cho background play trên iOS)
     try {
@@ -511,10 +534,14 @@ export function AudioProvider({ children }) {
         return;
       }
     } catch (nativeErr) {
+      if (nativeErr?.name === 'AbortError') {
+        return;
+      }
       console.warn('Native audio play error, falling back to YouTube IFrame:', nativeErr?.message || nativeErr);
+      streamProxyDisabledUntilRef.current = Date.now() + 5 * 60 * 1000;
     }
 
-    startYouTubeFallback();
+    playWithYouTubeFallback(videoId);
   };
 
   // Chuyển bài kế tiếp

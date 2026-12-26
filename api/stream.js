@@ -7,7 +7,7 @@ import { Readable } from 'stream';
 import { Innertube } from 'youtubei.js';
 
 const VIDEO_ID_RE = /^[a-zA-Z0-9_-]{11}$/;
-const INNERTUBE_CLIENTS = ['IOS', 'ANDROID_VR'];
+const INNERTUBE_CLIENTS = ['IOS', 'ANDROID_VR', 'VISIONOS'];
 
 // Cache extracted audio URLs for 30 minutes (upstream URLs expire after ~6 hours)
 const urlCache = new Map();
@@ -17,10 +17,11 @@ let innertubePromise = null;
 
 function getInnertube() {
   if (!innertubePromise) {
-    innertubePromise = Innertube.create({
-      retrieve_player: false,
-      generate_session_locally: true
-    }).catch((err) => {
+    const opts = { retrieve_player: false };
+    if (process.env.YOUTUBE_COOKIE) {
+      opts.cookie = process.env.YOUTUBE_COOKIE;
+    }
+    innertubePromise = Innertube.create(opts).catch((err) => {
       innertubePromise = null;
       throw err;
     });
@@ -59,7 +60,9 @@ async function extractWithInnertube(videoId) {
       const formats = info.streaming_data?.adaptive_formats || [];
       const best = pickBestAudioFormat(formats);
       if (!best) {
-        errors.push(`${client}: no audio formats`);
+        const status = info.playability_status?.status;
+        const reason = info.playability_status?.reason;
+        errors.push(`${client}: ${status || 'no audio formats'}${reason ? ` (${reason})` : ''}`);
         continue;
       }
 
@@ -214,9 +217,14 @@ export default async function handler(req, res) {
     });
     nodeStream.pipe(res);
   } catch (err) {
-    console.error('Audio stream error:', err.message);
+    console.warn('Audio stream unavailable:', err.message);
     if (!res.headersSent) {
-      sendJson(res, 500, { error: err.message });
+      res.setHeader('Cache-Control', 'no-store');
+      sendJson(res, 503, {
+        error: err.message,
+        code: 'STREAM_UNAVAILABLE',
+        fallback: 'youtube-iframe'
+      });
     } else {
       res.end();
     }
