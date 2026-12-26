@@ -2,6 +2,8 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import { CisumNative, isNativeIOS } from './nativeAudio';
 import { 
   getAuth, 
+  initializeAuth,
+  browserLocalPersistence,
   GoogleAuthProvider, 
   signInWithPopup, 
   signInWithCredential,
@@ -100,7 +102,19 @@ export function initFirebase() {
     } else {
       appInstance = getApp();
     }
-    authInstance = getAuth(appInstance);
+    // Capacitor iOS WKWebView can hang on Firebase's default indexedDBLocalPersistence;
+    // browserLocalPersistence (localStorage) is synchronous and reliable on iOS.
+    if (isNativeIOS()) {
+      try {
+        authInstance = initializeAuth(appInstance, {
+          persistence: browserLocalPersistence
+        });
+      } catch (e) {
+        authInstance = getAuth(appInstance);
+      }
+    } else {
+      authInstance = getAuth(appInstance);
+    }
     dbInstance = getFirestore(appInstance);
     return { app: appInstance, auth: authInstance, db: dbInstance };
   } catch (err) {
@@ -162,13 +176,16 @@ export async function saveUserSessionToPersistence(apiKey, appName, userJson) {
 const IOS_AUTH_STATE_KEY = 'cisum_ios_oauth_state';
 
 export async function completeNativeGoogleAuth(callbackUrl) {
-  if (!callbackUrl || !callbackUrl.startsWith('cisum://auth')) return false;
+  if (!callbackUrl || !callbackUrl.toLowerCase().startsWith('cisum://auth')) {
+    throw new Error(`Callback URL không hợp lệ: ${String(callbackUrl || '').slice(0, 40)}`);
+  }
 
   const instances = initFirebase();
   if (!instances?.auth) throw new Error('Firebase chưa được cấu hình');
 
-  const parsed = new URL(callbackUrl);
-  const returnedState = parsed.searchParams.get('state') || '';
+  const queryIndex = callbackUrl.indexOf('?');
+  const params = new URLSearchParams(queryIndex >= 0 ? callbackUrl.slice(queryIndex + 1) : '');
+  const returnedState = params.get('state') || '';
   const expectedState = localStorage.getItem(IOS_AUTH_STATE_KEY) || '';
   localStorage.removeItem(IOS_AUTH_STATE_KEY);
 
@@ -176,16 +193,14 @@ export async function completeNativeGoogleAuth(callbackUrl) {
     throw new Error('Phiên xác thực không hợp lệ. Vui lòng thử đăng nhập lại.');
   }
 
-  const googleIdToken = parsed.searchParams.get('idToken');
-  const accessToken = parsed.searchParams.get('accessToken') || undefined;
+  const googleIdToken = params.get('idToken');
   if (!googleIdToken) {
-    throw new Error('Không nhận được mã đăng nhập Google.');
+    throw new Error('Không nhận được mã đăng nhập Google (idToken).');
   }
 
-  const credential = GoogleAuthProvider.credential(googleIdToken, accessToken);
-  await signInWithCredential(instances.auth, credential);
-
-  return true;
+  const credential = GoogleAuthProvider.credential(googleIdToken);
+  const userCred = await signInWithCredential(instances.auth, credential);
+  return userCred?.user || instances.auth.currentUser || null;
 }
 
 export async function loginWithGoogle() {
@@ -228,8 +243,7 @@ export async function loginWithGoogle() {
     if (!result?.url) {
       throw new Error('Không nhận được phản hồi đăng nhập từ Google.');
     }
-    await completeNativeGoogleAuth(result.url);
-    return;
+    return completeNativeGoogleAuth(result.url);
   }
 
   // 3. Nếu chạy trên Web thông thường: Dùng signInWithPopup chuẩn

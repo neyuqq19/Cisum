@@ -32,10 +32,14 @@ export function AuthProvider({ children }) {
     let appUrlListener = null;
     if (isNativeIOS()) {
       CapApp.addListener('appUrlOpen', ({ url }) => {
-        if (url && url.startsWith('cisum://auth')) {
-          completeNativeGoogleAuth(url).catch((err) => {
-            console.error('Native Google auth callback error:', err);
-          });
+        if (url && url.toLowerCase().startsWith('cisum://auth')) {
+          completeNativeGoogleAuth(url)
+            .then((user) => {
+              if (user) setCurrentUser(user);
+            })
+            .catch((err) => {
+              console.error('Native Google auth callback error:', err);
+            });
         }
       }).then((listener) => {
         appUrlListener = listener;
@@ -51,7 +55,12 @@ export function AuthProvider({ children }) {
   }, []);
 
   const loginWithGoogle = async () => {
-    return fbLoginGoogle();
+    const res = await fbLoginGoogle();
+    const user = res?.user || (res?.uid ? res : null);
+    if (user) {
+      setCurrentUser(user);
+    }
+    return res;
   };
 
   const loginAnonymously = async () => {
