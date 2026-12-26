@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
-import { apiUrl, isNativeIOS, extractNativeAudioUrl, clearCachedAudioUrl } from '../services/nativeAudio';
+import { apiUrl, isNativeIOS, extractNativeAudioCandidates, clearCachedAudioUrl } from '../services/nativeAudio';
 
 const AudioContext = createContext(null);
 
@@ -70,6 +70,7 @@ export function AudioProvider({ children }) {
   const isUserPausedRef = useRef(false);
   const streamProxyDisabledUntilRef = useRef(0);
   const pendingYoutubeVideoIdRef = useRef(null);
+  const isTryingNativeCandidatesRef = useRef(false);
 
   // Refs luôn được cập nhật để tránh Stale Closure trong các Event Listener
   const queueRef = useRef(queue);
@@ -190,6 +191,7 @@ export function AudioProvider({ children }) {
 
     audio.addEventListener('error', (e) => {
       if (!audio.getAttribute('src')) return;
+      if (isTryingNativeCandidatesRef.current) return;
       console.warn('Native audio error, falling back to YouTube IFrame:', e);
       const track = currentTrackRef.current;
       if (isNativeIOS()) {
@@ -518,39 +520,49 @@ export function AudioProvider({ children }) {
     const videoId = activeTrack.youtubeId || activeTrack.id;
 
     // Trên iOS app (Capacitor): gọi thẳng YouTube InnerTube bằng IP iPhone qua CapacitorHttp
-    // để phát <audio> m4a gốc, hỗ trợ tắt màn hình & điều khiển Lock Screen mà không bị chặn IP server
+    // Ưu tiên VISIONOS (hỗ trợ cả audio/mp4 không cần Range lẫn native Apple HLS .m3u8)
+    // để phát <audio> mượt, hỗ trợ tắt màn hình, công tắc im lặng & điều khiển Lock Screen
     if (isNativeIOS()) {
       const audio = audioRef.current;
       if (audio) {
-        try {
-          let directUrl = await extractNativeAudioUrl(videoId);
-          if (directUrl) {
-            audio.src = directUrl;
-            setUseNativeAudio(true);
+        const tryPlayCandidates = async (urls) => {
+          for (const candidateUrl of urls) {
             try {
+              audio.src = candidateUrl;
+              audio.load();
+              setUseNativeAudio(true);
               const playPromise = audio.play();
               if (playPromise !== undefined) await playPromise;
               setIsPlaying(true);
               isHandlingTrackEndRef.current = false;
-              return;
-            } catch (firstPlayErr) {
-              if (firstPlayErr?.name === 'AbortError') return;
-              // Retry once with a fresh extracted URL if the cached URL expired
-              directUrl = await extractNativeAudioUrl(videoId, { forceRefresh: true });
-              if (directUrl) {
-                audio.src = directUrl;
-                const retryPromise = audio.play();
-                if (retryPromise !== undefined) await retryPromise;
-                setIsPlaying(true);
-                isHandlingTrackEndRef.current = false;
-                return;
-              }
-              throw firstPlayErr;
+              return true;
+            } catch (err) {
+              if (err?.name === 'AbortError') return 'aborted';
+              console.warn('Candidate stream failed, trying next:', err?.message || err);
             }
+          }
+          return false;
+        };
+
+        isTryingNativeCandidatesRef.current = true;
+        try {
+          let candidates = await extractNativeAudioCandidates(videoId);
+          if (candidates.length > 0) {
+            const firstResult = await tryPlayCandidates(candidates);
+            if (firstResult === true || firstResult === 'aborted') return;
+          }
+
+          // Retry once with refreshed visitorData & stream URLs
+          candidates = await extractNativeAudioCandidates(videoId, { forceRefresh: true });
+          if (candidates.length > 0) {
+            const retryResult = await tryPlayCandidates(candidates);
+            if (retryResult === true || retryResult === 'aborted') return;
           }
         } catch (iosErr) {
           if (iosErr?.name === 'AbortError') return;
           console.warn('Native iOS audio play failed, falling back to YouTube IFrame:', iosErr?.message || iosErr);
+        } finally {
+          isTryingNativeCandidatesRef.current = false;
         }
       }
       playWithYouTubeFallback(videoId);

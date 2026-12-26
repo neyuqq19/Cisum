@@ -62,6 +62,33 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :UIBackgroundModes" "$PLIST"
           /usr/libexec/PlistBuddy -c "Print :CFBundleURLTypes" "$PLIST"
 
+      - name: Configure AVAudioSession playback category in AppDelegate
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("ios/App/App/AppDelegate.swift")
+          if not p.exists():
+              print("AppDelegate.swift not found, skipping AVAudioSession patch")
+              raise SystemExit(0)
+          src = p.read_text(encoding="utf-8")
+          if "AVAudioSession" in src:
+              print("AVAudioSession already configured")
+              raise SystemExit(0)
+          src = src.replace("import UIKit\n", "import UIKit\nimport AVFoundation\n", 1)
+          needle = "return true"
+          snippet = (
+              "try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])\n"
+              "        try? AVAudioSession.sharedInstance().setActive(true)\n"
+              "        return true"
+          )
+          if needle in src:
+              src = src.replace(needle, snippet, 1)
+              p.write_text(src, encoding="utf-8")
+              print("Patched AppDelegate.swift with AVAudioSession playback category")
+          else:
+              print("Warning: could not find 'return true' in AppDelegate.swift")
+          PY
+
       - name: Set iOS app icon (1024x1024)
         run: |
           ICON_SRC="public/icons/icon-512.png"
