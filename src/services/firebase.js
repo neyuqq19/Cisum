@@ -28,8 +28,8 @@ export const DEFAULT_FIREBASE_CONFIG = {
   projectId: "cisum-5707d",
   storageBucket: "cisum-5707d.firebasestorage.app",
   messagingSenderId: "661447082751",
-  appId: "1:661447082751:web:3da7787870b826985482ca",
-  measurementId: "G-MCXYSJ4HS1"
+  appId: "1:661447082751:web:a7c7c4174e4411585482ca",
+  measurementId: "G-QVXQXTNMH7"
 };
 
 // Lấy config từ cấu hình mặc định, localStorage hoặc biến môi trường .env
