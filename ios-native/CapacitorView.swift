@@ -121,6 +121,27 @@ public class CisumNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
 
     // MARK: - Native AVPlayer Audio Playback
 
+    private func currentPlaybackSnapshot() -> (currentTime: Double, duration: Double, rate: Double, isPlaying: Bool) {
+        guard let player = self.player else {
+            return (0, self.currentKnownDuration, 0.0, false)
+        }
+        let rawCurr = CMTimeGetSeconds(player.currentTime())
+        let curr = (rawCurr.isFinite && rawCurr >= 0) ? rawCurr : 0
+        let rawDur = player.currentItem.map { CMTimeGetSeconds($0.duration) } ?? 0
+        let dur = (rawDur.isFinite && rawDur > 0) ? rawDur : self.currentKnownDuration
+        let isPlaying = player.rate > 0 && player.timeControlStatus == .playing
+        return (curr, dur.isFinite ? dur : 0, player.rate > 0 ? 1.0 : 0.0, isPlaying)
+    }
+
+    private func notifyTimeUpdateSnapshot() {
+        let snap = currentPlaybackSnapshot()
+        notifyListeners("timeupdate", data: [
+            "currentTime": snap.currentTime,
+            "duration": snap.duration,
+            "isPlaying": snap.isPlaying
+        ])
+    }
+
     private func ensurePlayerConfigured() -> AVPlayer {
         if let existing = player {
             return existing
@@ -136,14 +157,12 @@ public class CisumNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
                   let player = self.player,
                   UIApplication.shared.applicationState == .active else { return }
             let curr = CMTimeGetSeconds(time)
-            let rawDur = player.currentItem.map { CMTimeGetSeconds($0.duration) } ?? 0
-            let dur = (rawDur.isFinite && rawDur > 0) ? rawDur : self.currentKnownDuration
-            let isPlaying = player.rate > 0 && player.timeControlStatus == .playing
+            let snap = self.currentPlaybackSnapshot()
             if curr.isFinite && curr >= 0 {
                 self.notifyListeners("timeupdate", data: [
                     "currentTime": curr,
-                    "duration": dur.isFinite ? dur : 0,
-                    "isPlaying": isPlaying
+                    "duration": snap.duration,
+                    "isPlaying": snap.isPlaying
                 ])
             }
         }
@@ -154,18 +173,10 @@ public class CisumNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
                 object: nil,
                 queue: .main
             ) { [weak self] _ in
-                guard let self = self, let player = self.player else { return }
-                let curr = CMTimeGetSeconds(player.currentTime())
-                let rawDur = player.currentItem.map { CMTimeGetSeconds($0.duration) } ?? 0
-                let dur = (rawDur.isFinite && rawDur > 0) ? rawDur : self.currentKnownDuration
-                let isPlaying = player.rate > 0 && player.timeControlStatus == .playing
-                if curr.isFinite && curr >= 0 {
-                    self.notifyListeners("timeupdate", data: [
-                        "currentTime": curr,
-                        "duration": dur.isFinite ? dur : 0,
-                        "isPlaying": isPlaying
-                    ])
-                }
+                guard let self = self, self.player != nil else { return }
+                let snap = self.currentPlaybackSnapshot()
+                self.updateNowPlaying(currentTime: snap.currentTime, duration: snap.duration, rate: snap.rate)
+                self.notifyTimeUpdateSnapshot()
             }
         }
 
@@ -191,10 +202,8 @@ public class CisumNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
             guard let self = self, let player = self.player else { return .noSuchContent }
             self.activateAudioSession()
             player.play()
-            let curr = CMTimeGetSeconds(player.currentTime())
-            let rawDur = player.currentItem.map { CMTimeGetSeconds($0.duration) } ?? 0
-            let dur = (rawDur.isFinite && rawDur > 0) ? rawDur : self.currentKnownDuration
-            self.updateNowPlaying(currentTime: curr, duration: dur, rate: 1.0)
+            let snap = self.currentPlaybackSnapshot()
+            self.updateNowPlaying(currentTime: snap.currentTime, duration: snap.duration, rate: 1.0)
             self.notifyListeners("remoteCommand", data: ["action": "play"])
             return .success
         }
@@ -203,10 +212,8 @@ public class CisumNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
         center.pauseCommand.addTarget { [weak self] _ in
             guard let self = self, let player = self.player else { return .noSuchContent }
             player.pause()
-            let curr = CMTimeGetSeconds(player.currentTime())
-            let rawDur = player.currentItem.map { CMTimeGetSeconds($0.duration) } ?? 0
-            let dur = (rawDur.isFinite && rawDur > 0) ? rawDur : self.currentKnownDuration
-            self.updateNowPlaying(currentTime: curr, duration: dur, rate: 0.0)
+            let snap = self.currentPlaybackSnapshot()
+            self.updateNowPlaying(currentTime: snap.currentTime, duration: snap.duration, rate: 0.0)
             self.notifyListeners("remoteCommand", data: ["action": "pause"])
             return .success
         }
@@ -214,17 +221,15 @@ public class CisumNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
         center.togglePlayPauseCommand.isEnabled = true
         center.togglePlayPauseCommand.addTarget { [weak self] _ in
             guard let self = self, let player = self.player else { return .noSuchContent }
-            let curr = CMTimeGetSeconds(player.currentTime())
-            let rawDur = player.currentItem.map { CMTimeGetSeconds($0.duration) } ?? 0
-            let dur = (rawDur.isFinite && rawDur > 0) ? rawDur : self.currentKnownDuration
+            let snap = self.currentPlaybackSnapshot()
             if player.rate > 0 {
                 player.pause()
-                self.updateNowPlaying(currentTime: curr, duration: dur, rate: 0.0)
+                self.updateNowPlaying(currentTime: snap.currentTime, duration: snap.duration, rate: 0.0)
                 self.notifyListeners("remoteCommand", data: ["action": "pause"])
             } else {
                 self.activateAudioSession()
                 player.play()
-                self.updateNowPlaying(currentTime: curr, duration: dur, rate: 1.0)
+                self.updateNowPlaying(currentTime: snap.currentTime, duration: snap.duration, rate: 1.0)
                 self.notifyListeners("remoteCommand", data: ["action": "play"])
             }
             return .success
@@ -251,10 +256,8 @@ public class CisumNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
             }
             let target = CMTime(seconds: posEvent.positionTime, preferredTimescale: 600)
             player.seek(to: target)
-            let rawDur = player.currentItem.map { CMTimeGetSeconds($0.duration) } ?? 0
-            let dur = (rawDur.isFinite && rawDur > 0) ? rawDur : self.currentKnownDuration
-            let rate = player.rate > 0 ? 1.0 : 0.0
-            self.updateNowPlaying(currentTime: max(0, posEvent.positionTime), duration: dur, rate: rate)
+            let snap = self.currentPlaybackSnapshot()
+            self.updateNowPlaying(currentTime: max(0, posEvent.positionTime), duration: snap.duration, rate: snap.rate)
             self.notifyListeners("remoteCommand", data: [
                 "action": "seek",
                 "time": posEvent.positionTime
@@ -298,14 +301,11 @@ public class CisumNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
 
     private func applyArtworkImage(_ image: UIImage, generation: Int) {
         let artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-        DispatchQueue.main.async {
-            guard self.artworkGeneration == generation else { return }
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self, self.artworkGeneration == generation else { return }
             self.currentArtwork = artwork
-            let curr = self.player.map { CMTimeGetSeconds($0.currentTime()) } ?? 0
-            let rawDur = self.player?.currentItem.map { CMTimeGetSeconds($0.duration) } ?? 0
-            let dur = (rawDur.isFinite && rawDur > 0) ? rawDur : self.currentKnownDuration
-            let rate = (self.player?.rate ?? 0) > 0 ? 1.0 : 0.0
-            self.updateNowPlaying(currentTime: curr, duration: dur, rate: rate)
+            let snap = self.currentPlaybackSnapshot()
+            self.updateNowPlaying(currentTime: snap.currentTime, duration: snap.duration, rate: snap.rate)
         }
     }
 
@@ -320,14 +320,24 @@ public class CisumNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
             return
         }
 
+        var taskRef: URLSessionDataTask?
         let task = URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
-            guard let self = self,
-                  let data = data,
-                  let image = self.downsampleImage(data: data, maxPixelSize: 512) else { return }
-            let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
-            self.artworkCache.setObject(image, forKey: cacheKey, cost: cost)
-            self.applyArtworkImage(image, generation: generation)
+            guard let self = self else { return }
+            DispatchQueue.main.async {
+                if self.artworkTask === taskRef {
+                    self.artworkTask = nil
+                }
+                guard self.artworkGeneration == generation,
+                      let data = data,
+                      let image = self.downsampleImage(data: data, maxPixelSize: 512) else { return }
+                let cost = Int(image.size.width * image.size.height * image.scale * image.scale * 4)
+                self.artworkCache.setObject(image, forKey: cacheKey, cost: cost)
+                self.currentArtwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+                let snap = self.currentPlaybackSnapshot()
+                self.updateNowPlaying(currentTime: snap.currentTime, duration: snap.duration, rate: snap.rate)
+            }
         }
+        taskRef = task
         artworkTask = task
         task.resume()
     }
@@ -474,12 +484,16 @@ public class CisumNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthentication
                 return
             }
             let target = CMTime(seconds: max(0, time), preferredTimescale: 600)
-            player.seek(to: target) { _ in
-                let rawDur = player.currentItem.map { CMTimeGetSeconds($0.duration) } ?? 0
-                let dur = (rawDur.isFinite && rawDur > 0) ? rawDur : self.currentKnownDuration
-                let rate = player.rate > 0 ? 1.0 : 0.0
-                self.updateNowPlaying(currentTime: max(0, time), duration: dur, rate: rate)
-                call.resolve(["ok": true])
+            player.seek(to: target) { [weak self] _ in
+                DispatchQueue.main.async {
+                    guard let self = self else {
+                        call.resolve(["ok": true])
+                        return
+                    }
+                    let snap = self.currentPlaybackSnapshot()
+                    self.updateNowPlaying(currentTime: max(0, time), duration: snap.duration, rate: snap.rate)
+                    call.resolve(["ok": true])
+                }
             }
         }
     }

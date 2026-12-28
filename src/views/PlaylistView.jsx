@@ -40,7 +40,7 @@ export default function PlaylistView({ playlistId, onOpenPasteModal }) {
     );
     observer.observe(node);
     return () => observer.disconnect();
-  }, [hasMore, playlistTracks.length]);
+  }, [hasMore]);
 
   if (!playlist) {
     return (

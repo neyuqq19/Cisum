@@ -202,15 +202,17 @@ describe('UI GPU/VRAM, compact thumbnails, progressive playlist, and responsive 
       dispatchEvent: () => false
     });
 
-    const { container } = render(<App />);
+    try {
+      const { container } = render(<App />);
 
-    await waitFor(() => {
-      expect(container.querySelector('.apple-mobile-tabbar')).toBeTruthy();
-    });
+      await waitFor(() => {
+        expect(container.querySelector('.apple-mobile-tabbar')).toBeTruthy();
+      });
 
-    expect(container.querySelector('.apple-sidebar')).toBeNull();
-    expect(container.querySelector('.apple-floating-dock-wrapper')).toBeNull();
-
-    window.matchMedia = originalMatchMedia;
+      expect(container.querySelector('.apple-sidebar')).toBeNull();
+      expect(container.querySelector('.apple-floating-dock-wrapper')).toBeNull();
+    } finally {
+      window.matchMedia = originalMatchMedia;
+    }
   });
 });

@@ -611,7 +611,10 @@ export function AudioProvider({ children }) {
     setCurrentIndex(newIdx);
     setCurrentTrack(activeTrack);
     setCurrentTime(0);
-    setDuration(activeTrack.duration || 0);
+    currentTimeRef.current = 0;
+    const nextDur = activeTrack.duration || 0;
+    durationRef.current = nextDur;
+    setDuration(nextDur);
 
     // Đồng bộ Shuffle Deck & History nếu đây là bài do người dùng chủ động chọn
     if (!keepShuffleDeck) {
@@ -656,6 +659,7 @@ export function AudioProvider({ children }) {
             setIsPlaying(true);
             setPlaybackError('');
             if (typeof res?.duration === 'number' && isFinite(res.duration) && res.duration > 0) {
+              durationRef.current = res.duration;
               setDuration(res.duration);
             }
             CisumNative.setVolume({ volume: isMutedRef.current ? 0 : (volumeRef.current ?? 0.8) }).catch(() => {});
@@ -690,12 +694,16 @@ export function AudioProvider({ children }) {
           lastError = extracted.error;
         }
 
-        showPlaybackError(`Không phát được bài này: ${lastError || 'Không tìm thấy nguồn âm thanh.'}`);
+        if (!videoId) {
+          showPlaybackError(`Không phát được bài này: ${lastError || 'Không tìm thấy nguồn âm thanh.'}`);
+        }
       } catch (iosErr) {
         if (iosErr?.code === 'ABORTED' || iosErr?.name === 'AbortError') return;
         const msg = iosErr?.message || String(iosErr);
         console.warn('Native iOS AVPlayer error:', msg);
-        showPlaybackError(`Không phát được bài này: ${msg}`);
+        if (!videoId) {
+          showPlaybackError(`Không phát được bài này: ${msg}`);
+        }
       } finally {
         isTryingNativeCandidatesRef.current = false;
       }

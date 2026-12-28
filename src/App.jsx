@@ -24,17 +24,16 @@ import './App.css';
 
 function useIsMobile() {
   const getInitial = () => {
-    if (isNativeIOS()) return true;
     if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
       return window.matchMedia('(max-width: 768px)').matches;
     }
-    return false;
+    return isNativeIOS();
   };
 
   const [isMobile, setIsMobile] = useState(getInitial);
 
   useEffect(() => {
-    if (isNativeIOS() || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
       return;
     }
     const mq = window.matchMedia('(max-width: 768px)');

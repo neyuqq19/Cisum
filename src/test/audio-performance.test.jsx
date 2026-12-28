@@ -83,11 +83,20 @@ vi.mock('../services/firebase', () => ({
 
 import { AuthProvider } from '../context/AuthContext';
 import { LibraryProvider } from '../context/LibraryContext';
-import { AudioProvider } from '../context/AudioContext';
+import { AudioProvider, useAudio } from '../context/AudioContext';
 import { clearCachedAudioUrl } from '../services/nativeAudio';
 import TrackItem from '../components/TrackItem';
 import MiniPlayer from '../components/MiniPlayer';
+import PlayerBar from '../components/PlayerBar';
 import FullscreenPlayer from '../components/FullscreenPlayer';
+
+function ControlRefProbe({ onCapture }) {
+  const { togglePlay, seek, playNext, playPrevious, toggleRepeat, toggleShuffle } = useAudio();
+  React.useEffect(() => {
+    onCapture({ togglePlay, seek, playNext, playPrevious, toggleRepeat, toggleShuffle });
+  });
+  return null;
+}
 
 const SAMPLE_TRACKS = [
   {
@@ -145,15 +154,17 @@ function mockYoutubeExtractionFailure() {
   });
 }
 
-function renderPlayerTree(onTrackRender) {
+function renderPlayerTree(onTrackRender, onCaptureControls = () => {}) {
   return render(
     <AuthProvider>
       <LibraryProvider>
         <AudioProvider>
+          <ControlRefProbe onCapture={onCaptureControls} />
           <Profiler id="track-item-0" onRender={onTrackRender}>
             <TrackItem track={SAMPLE_TRACKS[0]} index={0} trackList={SAMPLE_TRACKS} />
           </Profiler>
           <TrackItem track={SAMPLE_TRACKS[1]} index={1} trackList={SAMPLE_TRACKS} />
+          <PlayerBar />
           <MiniPlayer />
           <FullscreenPlayer />
         </AudioProvider>
@@ -193,11 +204,13 @@ describe('Audio playback performance & native iOS behavior', () => {
     vi.restoreAllMocks();
   });
 
-  it('updates MiniPlayer and FullscreenPlayer progress without re-rendering TrackItem on timeupdate ticks', async () => {
+  it('updates MiniPlayer, PlayerBar, and FullscreenPlayer progress without re-rendering TrackItem or breaking control ref stability on timeupdate ticks', async () => {
     let trackRenderCount = 0;
-    const { container } = renderPlayerTree(() => {
-      trackRenderCount += 1;
-    });
+    const controlRefs = [];
+    const { container } = renderPlayerTree(
+      () => { trackRenderCount += 1; },
+      (refs) => { controlRefs.push(refs); }
+    );
 
     // Click first track to start playback
     fireEvent.click(screen.getByText('Bài Hát Một'));
@@ -216,6 +229,7 @@ describe('Audio playback performance & native iOS behavior', () => {
     });
 
     const rendersBeforeTicks = trackRenderCount;
+    const refsBeforeTicks = controlRefs[controlRefs.length - 1];
 
     // Emit 5 consecutive timeupdate ticks from native AVPlayer
     for (let sec = 10; sec <= 14; sec += 1) {
@@ -228,13 +242,23 @@ describe('Audio playback performance & native iOS behavior', () => {
       });
     }
 
-    // Fullscreen scrubber and MiniPlayer progress bar reflect the latest progress
-    expect(screen.getByText('0:14')).toBeTruthy();
+    // Fullscreen scrubber, Desktop PlayerBar, and MiniPlayer progress bar reflect the latest progress
+    const fs = within(screen.getByRole('dialog', { name: 'Đang phát' }));
+    expect(fs.getByText('0:14')).toBeTruthy();
+    const dock = within(container.querySelector('.apple-floating-dock-wrapper'));
+    expect(dock.getByText('0:14')).toBeTruthy();
     const progressBar = container.querySelector('.mini-apple-progress-bar');
     expect(progressBar.style.transform).toBe('scaleX(0.07)');
 
-    // TrackItem MUST NOT re-render on any timeupdate tick
+    // TrackItem MUST NOT re-render and control callback references MUST stay stable
     expect(trackRenderCount).toBe(rendersBeforeTicks);
+    const refsAfterTicks = controlRefs[controlRefs.length - 1];
+    expect(refsAfterTicks.togglePlay).toBe(refsBeforeTicks.togglePlay);
+    expect(refsAfterTicks.seek).toBe(refsBeforeTicks.seek);
+    expect(refsAfterTicks.playNext).toBe(refsBeforeTicks.playNext);
+    expect(refsAfterTicks.playPrevious).toBe(refsBeforeTicks.playPrevious);
+    expect(refsAfterTicks.toggleRepeat).toBe(refsBeforeTicks.toggleRepeat);
+    expect(refsAfterTicks.toggleShuffle).toBe(refsBeforeTicks.toggleShuffle);
   });
 
   it('keeps playback controls working (togglePlay, seek, next, prev, shuffle, repeat)', async () => {
