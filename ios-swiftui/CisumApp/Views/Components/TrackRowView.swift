@@ -28,44 +28,46 @@ public struct TrackRowView: View {
     public var body: some View {
         HStack(spacing: 12) {
             Text("\(index + 1)")
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(size: 12, weight: .regular, design: .monospaced))
+                .monospacedDigit()
                 .foregroundColor(isCurrent ? CisumTheme.accent : CisumTheme.textMuted)
-                .frame(width: 22, alignment: .center)
+                .frame(width: 24, alignment: .trailing)
 
             CachedArtworkView(
                 urlString: ThumbnailURL.compact(track.thumbnail),
                 maxPixelSize: 120,
                 cornerRadius: CisumTheme.radiusXS
             )
-            .frame(width: 42, height: 42)
+            .frame(width: 40, height: 40)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title)
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundColor(isCurrent ? CisumTheme.accent : CisumTheme.textPrimary)
+                    .foregroundColor(CisumTheme.textPrimary)
                     .lineLimit(1)
 
                 Text(track.artist)
-                    .font(.system(size: 12))
+                    .font(.system(size: 12, weight: .regular))
                     .foregroundColor(CisumTheme.textSecondary)
                     .lineLimit(1)
             }
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 8)
 
             Text(track.formattedDuration)
-                .font(.system(size: 12, design: .monospaced))
+                .font(.system(size: 12, weight: .regular, design: .monospaced))
+                .monospacedDigit()
                 .foregroundColor(CisumTheme.textMuted)
 
             Button {
                 library.toggleLike(track, auth: auth)
             } label: {
                 Image(systemName: isLiked ? "heart.fill" : "heart")
-                    .font(.system(size: 15))
+                    .font(.system(size: 16, weight: .regular))
                     .foregroundColor(isLiked ? CisumTheme.accent : CisumTheme.textMuted)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 32, height: 32)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(CisumPressStyle())
 
             Menu {
                 Section("Thêm vào danh sách") {
@@ -87,15 +89,26 @@ public struct TrackRowView: View {
                 }
             } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 15))
+                    .font(.system(size: 16, weight: .regular))
                     .foregroundColor(CisumTheme.textMuted)
-                    .frame(width: 28, height: 30)
+                    .frame(width: 32, height: 32)
             }
         }
         .padding(.horizontal, 12)
         .frame(height: 56)
-        .background(isCurrent ? CisumTheme.accentMuted : Color.clear)
+        .background(isCurrent ? CisumTheme.bgSurface : Color.clear)
         .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous)
+                .stroke(isCurrent ? CisumTheme.borderHairline : Color.clear, lineWidth: 1)
+        )
+        .overlay(alignment: .leading) {
+            if isCurrent {
+                Capsule()
+                    .fill(CisumTheme.accent)
+                    .frame(width: 2, height: 24)
+            }
+        }
         .contentShape(Rectangle())
         .onTapGesture {
             if isCurrent {

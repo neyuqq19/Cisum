@@ -22,51 +22,59 @@ public struct LibraryView: View {
 
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 Picker("Lọc", selection: $filter) {
                     Text("Tất cả").tag(Filter.all)
                     Text("Danh sách phát (\(library.userPlaylists.count))").tag(Filter.playlists)
                 }
                 .pickerStyle(.segmented)
 
-                let columns = [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)]
-                LazyVGrid(columns: columns, spacing: 18) {
+                let columns = [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+                LazyVGrid(columns: columns, spacing: 16) {
                     if filter == .all, let liked = library.likedPlaylist {
                         NavigationLink(value: liked.id) {
-                            PlaylistCardTile(playlist: liked, width: 162)
+                            PlaylistCardTile(playlist: liked)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(CisumPressStyle())
                     }
 
                     ForEach(library.userPlaylists) { pl in
                         NavigationLink(value: pl.id) {
-                            PlaylistCardTile(playlist: pl, width: 162)
+                            PlaylistCardTile(playlist: pl)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(CisumPressStyle())
                     }
 
                     Button(action: onOpenCreatePlaylistModal) {
-                        VStack(spacing: 8) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 24))
-                                .foregroundColor(CisumTheme.textSecondary)
-                            Text("Tạo danh sách mới")
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundColor(CisumTheme.textSecondary)
+                        VStack(alignment: .leading, spacing: 8) {
+                            ZStack {
+                                CisumTheme.bgSurface
+                                Image(systemName: "plus")
+                                    .font(.system(size: 20, weight: .regular))
+                                    .foregroundColor(CisumTheme.textSecondary)
+                            }
+                            .aspectRatio(1, contentMode: .fit)
+                            .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous)
+                                    .stroke(CisumTheme.borderHairline, lineWidth: 1)
+                            )
+
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Tạo danh sách")
+                                    .font(.system(size: 14, weight: .medium))
+                                    .foregroundColor(CisumTheme.textSecondary)
+                                Text("Mới")
+                                    .font(.system(size: 12, weight: .regular, design: .monospaced))
+                                    .foregroundColor(CisumTheme.textMuted)
+                            }
                         }
-                        .frame(width: 162, height: 162)
-                        .background(CisumTheme.bgSurface)
-                        .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous))
-                        .overlay(
-                            RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous)
-                                .stroke(CisumTheme.borderStrong, style: StrokeStyle(lineWidth: 1, dash: [5]))
-                        )
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(CisumPressStyle())
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, 16)
         }
         .background(CisumTheme.bgPage)
         .navigationTitle("Thư viện")
@@ -75,10 +83,12 @@ public struct LibraryView: View {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Button(action: onOpenSpotifyModal) {
                     Image(systemName: "square.and.arrow.down")
+                        .font(.system(size: 16, weight: .regular))
                         .foregroundColor(CisumTheme.textSecondary)
                 }
                 Button(action: onOpenCreatePlaylistModal) {
                     Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .regular))
                         .foregroundColor(CisumTheme.textPrimary)
                 }
             }

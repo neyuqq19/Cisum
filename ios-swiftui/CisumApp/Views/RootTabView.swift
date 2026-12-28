@@ -22,7 +22,7 @@ public struct RootTabView: View {
 
     public var body: some View {
         TabView(selection: $selectedTab) {
-            NavigationStack {
+            tabChrome(tab: .home, title: "Nghe ngay", systemImage: "play.circle") {
                 HomeView(
                     apiClient: apiClient,
                     onSelectTab: { selectedTab = $0 },
@@ -30,70 +30,34 @@ public struct RootTabView: View {
                     onOpenSpotifyModal: { isSpotifyImportOpen = true },
                     onOpenAccountModal: { isAccountSyncOpen = true }
                 )
-                .navigationDestination(for: String.self) { playlistId in
-                    PlaylistDetailView(
-                        playlistId: playlistId,
-                        onOpenPasteModal: { isPasteLinkOpen = true },
-                        onOpenSearch: { selectedTab = .search }
-                    )
-                }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                MiniPlayerBar()
-            }
-            .tabItem {
-                Label("Nghe ngay", systemImage: "play.circle")
-            }
-            .tag(RootTab.home)
 
-            NavigationStack {
+            tabChrome(tab: .search, title: "Tìm kiếm", systemImage: "magnifyingglass") {
                 SearchView(apiClient: apiClient)
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                MiniPlayerBar()
-            }
-            .tabItem {
-                Label("Tìm kiếm", systemImage: "magnifyingglass")
-            }
-            .tag(RootTab.search)
 
-            NavigationStack {
+            tabChrome(tab: .library, title: "Thư viện", systemImage: "books.vertical") {
                 LibraryView(
                     onOpenSpotifyModal: { isSpotifyImportOpen = true },
                     onOpenCreatePlaylistModal: { isCreatePlaylistOpen = true }
                 )
-                .navigationDestination(for: String.self) { playlistId in
-                    PlaylistDetailView(
-                        playlistId: playlistId,
-                        onOpenPasteModal: { isPasteLinkOpen = true },
-                        onOpenSearch: { selectedTab = .search }
-                    )
-                }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                MiniPlayerBar()
-            }
-            .tabItem {
-                Label("Thư viện", systemImage: "books.vertical")
-            }
-            .tag(RootTab.library)
         }
         .tint(CisumTheme.accent)
         .overlay(alignment: .top) {
             if let error = audio.playbackError, !error.isEmpty {
                 Text(error)
-                    .font(.system(size: 13))
-                    .foregroundColor(Color(hex: 0xF3A1A4))
-                    .padding(.horizontal, 14)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundColor(CisumTheme.textPrimary)
+                    .padding(.horizontal, 12)
                     .padding(.vertical, 10)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(CisumTheme.bgSurface)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous)
                             .stroke(CisumTheme.accent.opacity(0.45), lineWidth: 1)
                     )
-                    .shadow(color: .black.opacity(0.5), radius: 12, x: 0, y: 6)
                     .padding(.horizontal, 16)
                     .padding(.top, 8)
                     .onTapGesture { audio.clearError() }
@@ -114,5 +78,31 @@ public struct RootTabView: View {
         .sheet(isPresented: $isAccountSyncOpen) {
             AccountSyncSheet()
         }
+    }
+
+    @ViewBuilder
+    private func tabChrome<Content: View>(
+        tab: RootTab,
+        title: String,
+        systemImage: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        NavigationStack {
+            content()
+                .navigationDestination(for: String.self) { playlistId in
+                    PlaylistDetailView(
+                        playlistId: playlistId,
+                        onOpenPasteModal: { isPasteLinkOpen = true },
+                        onOpenSearch: { selectedTab = .search }
+                    )
+                }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            MiniPlayerBar()
+        }
+        .tabItem {
+            Label(title, systemImage: systemImage)
+        }
+        .tag(tab)
     }
 }

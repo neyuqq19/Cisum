@@ -16,7 +16,7 @@ private struct FullscreenScrubber: View {
     }
 
     var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 8) {
             Slider(
                 value: Binding(
                     get: { min(max(0, activeValue), maxDuration) },
@@ -44,7 +44,8 @@ private struct FullscreenScrubber: View {
                 Spacer()
                 Text(TimeFormatter.mmss(progress.duration))
             }
-            .font(.system(size: 12, design: .monospaced))
+            .font(.system(size: 12, weight: .regular, design: .monospaced))
+            .monospacedDigit()
             .foregroundColor(CisumTheme.textMuted)
         }
     }
@@ -60,34 +61,10 @@ public struct FullscreenPlayerView: View {
 
     public var body: some View {
         ZStack {
+            // Matte studio deck — artwork carries the only rich color on screen
             CisumTheme.bgDeepest.ignoresSafeArea()
 
             if let track = audio.currentTrack {
-                // Hardware-accelerated compact blurred backdrop
-                GeometryReader { proxy in
-                    CachedArtworkView(
-                        urlString: ThumbnailURL.compact(track.thumbnail),
-                        maxPixelSize: 120,
-                        cornerRadius: 0
-                    )
-                    .frame(width: proxy.size.width, height: proxy.size.height)
-                    .blur(radius: 28)
-                    .opacity(0.35)
-                }
-                .ignoresSafeArea()
-
-                Rectangle()
-                    .fill(.ultraThinMaterial)
-                    .opacity(0.65)
-                    .ignoresSafeArea()
-
-                LinearGradient(
-                    colors: [CisumTheme.bgDeepest.opacity(0.25), CisumTheme.bgDeepest.opacity(0.92)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .ignoresSafeArea()
-
                 VStack(spacing: 20) {
                     // Top bar
                     HStack {
@@ -95,54 +72,46 @@ public struct FullscreenPlayerView: View {
                             dismiss()
                         } label: {
                             Image(systemName: "chevron.down")
-                                .font(.system(size: 20, weight: .medium))
+                                .font(.system(size: 18, weight: .regular))
                                 .foregroundColor(CisumTheme.textSecondary)
                                 .frame(width: 40, height: 40)
                         }
+                        .buttonStyle(CisumPressStyle())
 
                         Spacer()
 
                         VStack(spacing: 2) {
                             Text("Đang phát")
-                                .font(.system(size: 12, weight: .medium))
+                                .font(.system(size: 13, weight: .medium))
                                 .foregroundColor(CisumTheme.textPrimary)
                             Text("Cisum")
-                                .font(.system(size: 11))
+                                .font(.system(size: 12, weight: .regular))
                                 .foregroundColor(CisumTheme.textMuted)
                         }
 
                         Spacer()
 
-                        Button {
-                            audio.isVisualizerActive.toggle()
-                        } label: {
-                            Image(systemName: "waveform.path.ecg")
-                                .font(.system(size: 18))
-                                .foregroundColor(audio.isVisualizerActive ? CisumTheme.accent : CisumTheme.textSecondary)
-                                .frame(width: 40, height: 40)
-                        }
+                        Color.clear
+                            .frame(width: 40, height: 40)
                     }
 
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 8)
 
-                    // Artwork (512px max)
-                    ZStack(alignment: .bottom) {
-                        CachedArtworkView(
-                            urlString: track.thumbnail,
-                            maxPixelSize: 512,
-                            cornerRadius: CisumTheme.radiusLG
-                        )
-                        .aspectRatio(1, contentMode: .fit)
-                        .frame(maxWidth: 340)
-                        .shadow(color: .black.opacity(0.55), radius: 24, x: 0, y: 12)
+                    // Single bright moment: unobstructed square artwork
+                    CachedArtworkView(
+                        urlString: track.thumbnail,
+                        maxPixelSize: 512,
+                        cornerRadius: CisumTheme.radiusLG
+                    )
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: 320)
+                    .overlay(
+                        RoundedRectangle(cornerRadius: CisumTheme.radiusLG, style: .continuous)
+                            .stroke(CisumTheme.borderStrong, lineWidth: 1)
+                    )
+                    .shadow(color: .black.opacity(0.45), radius: 20, x: 0, y: 12)
 
-                        if audio.isVisualizerActive && audio.isPlaying {
-                            EqualizerBadge()
-                                .padding(.bottom, 12)
-                        }
-                    }
-
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 8)
 
                     // Track meta + Heart
                     let liked = library.isLiked(track.id)
@@ -153,7 +122,7 @@ public struct FullscreenPlayerView: View {
                                 .foregroundColor(CisumTheme.textPrimary)
                                 .lineLimit(1)
                             Text(track.artist)
-                                .font(.system(size: 15))
+                                .font(.system(size: 14, weight: .regular))
                                 .foregroundColor(CisumTheme.textSecondary)
                                 .lineLimit(1)
                         }
@@ -164,10 +133,11 @@ public struct FullscreenPlayerView: View {
                             library.toggleLike(track, auth: auth)
                         } label: {
                             Image(systemName: liked ? "heart.fill" : "heart")
-                                .font(.system(size: 20))
+                                .font(.system(size: 18, weight: .regular))
                                 .foregroundColor(liked ? CisumTheme.accent : CisumTheme.textSecondary)
                                 .frame(width: 40, height: 40)
                         }
+                        .buttonStyle(CisumPressStyle())
                     }
 
                     // Isolated Scrubber
@@ -181,19 +151,21 @@ public struct FullscreenPlayerView: View {
                             audio.toggleShuffle()
                         } label: {
                             Image(systemName: "shuffle")
-                                .font(.system(size: 18))
+                                .font(.system(size: 18, weight: .regular))
                                 .foregroundColor(audio.isShuffle ? CisumTheme.accent : CisumTheme.textSecondary)
                                 .frame(width: 36, height: 36)
                         }
+                        .buttonStyle(CisumPressStyle())
 
                         Button {
                             audio.playPrevious()
                         } label: {
                             Image(systemName: "backward.fill")
-                                .font(.system(size: 24))
+                                .font(.system(size: 22, weight: .regular))
                                 .foregroundColor(CisumTheme.textPrimary)
                                 .frame(width: 44, height: 44)
                         }
+                        .buttonStyle(CisumPressStyle())
 
                         Button {
                             audio.togglePlay()
@@ -201,36 +173,39 @@ public struct FullscreenPlayerView: View {
                             ZStack {
                                 Circle()
                                     .fill(CisumTheme.textPrimary)
-                                    .frame(width: 64, height: 64)
+                                    .frame(width: 60, height: 60)
                                 if audio.isLoadingTrack {
                                     ProgressView()
                                         .tint(CisumTheme.bgDeepest)
                                 } else {
                                     Image(systemName: audio.isPlaying ? "pause.fill" : "play.fill")
-                                        .font(.system(size: 24, weight: .semibold))
+                                        .font(.system(size: 22, weight: .medium))
                                         .foregroundColor(CisumTheme.bgDeepest)
                                         .offset(x: audio.isPlaying ? 0 : 2)
                                 }
                             }
                         }
+                        .buttonStyle(CisumPressStyle())
 
                         Button {
                             audio.playNext(isManualSkip: true)
                         } label: {
                             Image(systemName: "forward.fill")
-                                .font(.system(size: 24))
+                                .font(.system(size: 22, weight: .regular))
                                 .foregroundColor(CisumTheme.textPrimary)
                                 .frame(width: 44, height: 44)
                         }
+                        .buttonStyle(CisumPressStyle())
 
                         Button {
                             audio.cycleRepeat()
                         } label: {
                             Image(systemName: audio.repeatMode == .one ? "repeat.1" : "repeat")
-                                .font(.system(size: 18))
+                                .font(.system(size: 18, weight: .regular))
                                 .foregroundColor(audio.repeatMode != .off ? CisumTheme.accent : CisumTheme.textSecondary)
                                 .frame(width: 36, height: 36)
                         }
+                        .buttonStyle(CisumPressStyle())
                     }
 
                     // Volume
@@ -239,10 +214,11 @@ public struct FullscreenPlayerView: View {
                             audio.toggleMute()
                         } label: {
                             Image(systemName: audio.isMuted || audio.volume == 0 ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                                .font(.system(size: 16))
+                                .font(.system(size: 16, weight: .regular))
                                 .foregroundColor(CisumTheme.textSecondary)
                                 .frame(width: 28, height: 28)
                         }
+                        .buttonStyle(CisumPressStyle())
 
                         Slider(
                             value: Binding(
@@ -260,34 +236,5 @@ public struct FullscreenPlayerView: View {
             }
         }
         .preferredColorScheme(.dark)
-    }
-}
-
-private struct EqualizerBadge: View {
-    @State private var pulse = false
-
-    var body: some View {
-        HStack(alignment: .bottom, spacing: 4) {
-            ForEach(0..<6, id: \.self) { idx in
-                RoundedRectangle(cornerRadius: 1)
-                    .fill(CisumTheme.accent)
-                    .frame(width: 3, height: pulse ? CGFloat(8 + ((idx * 5) % 12)) : CGFloat(6 + ((idx * 3) % 8)))
-                    .animation(
-                        .easeInOut(duration: 0.45 + Double(idx) * 0.08).repeatForever(autoreverses: true),
-                        value: pulse
-                    )
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(CisumTheme.bgDeepest.opacity(0.82))
-        .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous)
-                .stroke(CisumTheme.borderStrong, lineWidth: 1)
-        )
-        .onAppear {
-            pulse = true
-        }
     }
 }

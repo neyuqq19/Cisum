@@ -8,7 +8,6 @@ public struct HomeView: View {
     public let onOpenAccountModal: () -> Void
 
     @EnvironmentObject private var library: LibraryStore
-    @EnvironmentObject private var audio: AudioPlayerManager
     @EnvironmentObject private var auth: AuthManager
 
     @State private var trendingTracks: [Track] = []
@@ -30,38 +29,36 @@ public struct HomeView: View {
 
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 32) {
                 // Quick grid
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Nghe ngay")
-                        .font(.system(size: 26, weight: .semibold))
+                        .font(.system(size: 28, weight: .medium))
                         .foregroundColor(CisumTheme.textPrimary)
 
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
+                    LazyVGrid(
+                        columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)],
+                        spacing: 8
+                    ) {
                         if let liked = library.likedPlaylist {
                             NavigationLink(value: liked.id) {
-                                QuickLikedTile(count: liked.trackIds.count) {
-                                    let songs = library.tracks(in: liked)
-                                    if let first = songs.first {
-                                        audio.playTrack(first, in: songs, at: 0)
-                                    }
-                                }
+                                QuickLikedTile(count: liked.trackIds.count)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(CisumPressStyle())
                         }
 
                         ForEach(library.userPlaylists.prefix(5)) { pl in
                             NavigationLink(value: pl.id) {
                                 QuickPlaylistTile(playlist: pl)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(CisumPressStyle())
                         }
                     }
                 }
 
                 // Playlists carousel
                 VStack(alignment: .leading, spacing: 12) {
-                    HStack {
+                    HStack(alignment: .firstTextBaseline) {
                         Text("Danh sách phát")
                             .font(.system(size: 18, weight: .medium))
                             .foregroundColor(CisumTheme.textPrimary)
@@ -69,41 +66,39 @@ public struct HomeView: View {
                         Button("Xem tất cả") {
                             onSelectTab(.library)
                         }
-                        .font(.system(size: 13))
-                        .foregroundColor(CisumTheme.accent)
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(CisumTheme.textSecondary)
+                        .buttonStyle(CisumPressStyle())
                     }
 
                     ScrollView(.horizontal, showsIndicators: false) {
-                        LazyHStack(spacing: 14) {
+                        LazyHStack(spacing: 12) {
                             ForEach(library.playlists) { pl in
                                 NavigationLink(value: pl.id) {
-                                    PlaylistCardTile(playlist: pl)
+                                    PlaylistCardTile(playlist: pl, width: 152)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(CisumPressStyle())
                             }
                         }
                     }
                 }
 
                 // Trending on YouTube
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("Thịnh hành hôm nay")
                             .font(.system(size: 18, weight: .medium))
                             .foregroundColor(CisumTheme.textPrimary)
                         Text("YouTube")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(CisumTheme.textSecondary)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 3)
-                            .background(CisumTheme.bgRaised)
-                            .clipShape(Capsule())
+                            .font(.system(size: 12, weight: .regular, design: .monospaced))
+                            .foregroundColor(CisumTheme.textMuted)
                         Spacer()
                         Button("Tìm thêm") {
                             onSelectTab(.search)
                         }
-                        .font(.system(size: 13))
-                        .foregroundColor(CisumTheme.accent)
+                        .font(.system(size: 13, weight: .regular))
+                        .foregroundColor(CisumTheme.textSecondary)
+                        .buttonStyle(CisumPressStyle())
                     }
 
                     let displayTracks = trendingTracks.isEmpty
@@ -111,52 +106,34 @@ public struct HomeView: View {
                         : Array(trendingTracks.prefix(8))
 
                     LazyVStack(spacing: 2) {
-                        ForEach(Array(displayTracks.enumerated()), id: \.element.id) { idx, track in
+                        ForEach(Array(displayTracks.enumerated()), id: \.offset) { idx, track in
                             TrackRowView(track: track, index: idx, trackList: displayTracks)
                         }
                     }
                 }
 
-                // Action Banner
+                // Action Card
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("Thêm nhạc từ YouTube & Spotify")
+                    Text("Thêm nhạc")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundColor(CisumTheme.textPrimary)
-                    Text("Tìm kiếm trực tiếp, dán liên kết video hoặc nhập playlist công khai từ Spotify.")
-                        .font(.system(size: 13))
+                    Text("Dán link YouTube hoặc nhập playlist từ Spotify")
+                        .font(.system(size: 13, weight: .regular))
                         .foregroundColor(CisumTheme.textSecondary)
 
-                    HStack(spacing: 10) {
-                        Button {
-                            onOpenPasteModal()
-                        } label: {
+                    HStack(spacing: 8) {
+                        Button(action: onOpenPasteModal) {
                             Label("Dán link", systemImage: "link")
-                                .font(.system(size: 13, weight: .medium))
-                                .padding(.horizontal, 14)
-                                .frame(height: 36)
-                                .background(CisumTheme.textPrimary)
-                                .foregroundColor(CisumTheme.bgDeepest)
-                                .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous))
                         }
+                        .buttonStyle(CisumPrimaryButtonStyle(height: 40))
 
-                        Button {
-                            onOpenSpotifyModal()
-                        } label: {
-                            Label("Nhập Spotify", systemImage: "music.note.list")
-                                .font(.system(size: 13, weight: .medium))
-                                .padding(.horizontal, 14)
-                                .frame(height: 36)
-                                .background(CisumTheme.bgRaised)
-                                .foregroundColor(CisumTheme.textPrimary)
-                                .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous))
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous)
-                                        .stroke(CisumTheme.borderHairline, lineWidth: 1)
-                                )
+                        Button(action: onOpenSpotifyModal) {
+                            Label("Nhập Spotify", systemImage: "square.and.arrow.down")
                         }
+                        .buttonStyle(CisumSecondaryButtonStyle(height: 40))
                     }
                 }
-                .padding(16)
+                .padding(20)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(CisumTheme.bgSurface)
                 .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous))
@@ -166,7 +143,7 @@ public struct HomeView: View {
                 )
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, 16)
         }
         .background(CisumTheme.bgPage)
         .navigationTitle("Cisum")
@@ -175,10 +152,12 @@ public struct HomeView: View {
             ToolbarItemGroup(placement: .navigationBarTrailing) {
                 Button(action: onOpenPasteModal) {
                     Image(systemName: "link")
+                        .font(.system(size: 16, weight: .regular))
                         .foregroundColor(CisumTheme.textSecondary)
                 }
                 Button(action: onOpenSpotifyModal) {
                     Image(systemName: "square.and.arrow.down")
+                        .font(.system(size: 16, weight: .regular))
                         .foregroundColor(CisumTheme.textSecondary)
                 }
                 Button(action: onOpenAccountModal) {
@@ -187,8 +166,11 @@ public struct HomeView: View {
                             .fill(CisumTheme.bgRaised)
                             .frame(width: 28, height: 28)
                             .overlay(
+                                Circle().stroke(CisumTheme.borderHairline, lineWidth: 1)
+                            )
+                            .overlay(
                                 Text(auth.currentUser.flatMap { $0.displayName.first.map { String($0).uppercased() } } ?? "C")
-                                    .font(.system(size: 12, weight: .semibold))
+                                    .font(.system(size: 12, weight: .medium))
                                     .foregroundColor(CisumTheme.textPrimary)
                             )
                         Circle()
@@ -211,18 +193,21 @@ public struct HomeView: View {
 
 private struct QuickLikedTile: View {
     let count: Int
-    let onPlay: () -> Void
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             ZStack {
-                CisumTheme.accentMuted
+                CisumTheme.bgRaised
                 Image(systemName: "heart.fill")
-                    .font(.system(size: 16))
+                    .font(.system(size: 16, weight: .regular))
                     .foregroundColor(CisumTheme.accent)
             }
-            .frame(width: 44, height: 44)
+            .frame(width: 40, height: 40)
             .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusXS, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: CisumTheme.radiusXS, style: .continuous)
+                    .stroke(CisumTheme.borderHairline, lineWidth: 1)
+            )
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("Đã thích")
@@ -230,27 +215,18 @@ private struct QuickLikedTile: View {
                     .foregroundColor(CisumTheme.textPrimary)
                     .lineLimit(1)
                 Text("\(count) bài")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12, weight: .regular, design: .monospaced))
+                    .monospacedDigit()
                     .foregroundColor(CisumTheme.textMuted)
             }
 
             Spacer(minLength: 0)
-
-            Button(action: onPlay) {
-                Image(systemName: "play.fill")
-                    .font(.system(size: 12))
-                    .foregroundColor(CisumTheme.bgDeepest)
-                    .frame(width: 26, height: 26)
-                    .background(CisumTheme.textPrimary)
-                    .clipShape(Circle())
-            }
-            .buttonStyle(.plain)
         }
-        .padding(6)
+        .padding(8)
         .background(CisumTheme.bgSurface)
-        .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous)
+            RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous)
                 .stroke(CisumTheme.borderHairline, lineWidth: 1)
         )
     }
@@ -260,13 +236,13 @@ private struct QuickPlaylistTile: View {
     let playlist: Playlist
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             CachedArtworkView(
                 urlString: ThumbnailURL.compact(playlist.coverUrl),
                 maxPixelSize: 120,
                 cornerRadius: CisumTheme.radiusXS
             )
-            .frame(width: 44, height: 44)
+            .frame(width: 40, height: 40)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(playlist.name)
@@ -274,17 +250,18 @@ private struct QuickPlaylistTile: View {
                     .foregroundColor(CisumTheme.textPrimary)
                     .lineLimit(1)
                 Text("\(playlist.trackIds.count) bài")
-                    .font(.system(size: 11))
+                    .font(.system(size: 12, weight: .regular, design: .monospaced))
+                    .monospacedDigit()
                     .foregroundColor(CisumTheme.textMuted)
             }
 
             Spacer(minLength: 0)
         }
-        .padding(6)
+        .padding(8)
         .background(CisumTheme.bgSurface)
-        .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous)
+            RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous)
                 .stroke(CisumTheme.borderHairline, lineWidth: 1)
         )
     }
@@ -292,48 +269,50 @@ private struct QuickPlaylistTile: View {
 
 public struct PlaylistCardTile: View {
     public let playlist: Playlist
-    public var width: CGFloat = 148
+    public var width: CGFloat? = nil
 
-    public init(playlist: Playlist, width: CGFloat = 148) {
+    public init(playlist: Playlist, width: CGFloat? = nil) {
         self.playlist = playlist
         self.width = width
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if playlist.isLikedPlaylist {
-                ZStack {
-                    CisumTheme.accentMuted
-                    Image(systemName: "heart.fill")
-                        .font(.system(size: 36))
-                        .foregroundColor(CisumTheme.accent)
+            Group {
+                if playlist.isLikedPlaylist {
+                    ZStack {
+                        CisumTheme.bgSurface
+                        Image(systemName: "heart.fill")
+                            .font(.system(size: 32, weight: .regular))
+                            .foregroundColor(CisumTheme.accent)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous)
+                            .stroke(CisumTheme.borderHairline, lineWidth: 1)
+                    )
+                } else {
+                    CachedArtworkView(
+                        urlString: playlist.coverUrl,
+                        maxPixelSize: 320,
+                        cornerRadius: CisumTheme.radiusMD
+                    )
                 }
-                .frame(width: width, height: width)
-                .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous)
-                        .stroke(CisumTheme.borderHairline, lineWidth: 1)
-                )
-            } else {
-                CachedArtworkView(
-                    urlString: playlist.coverUrl,
-                    maxPixelSize: 320,
-                    cornerRadius: CisumTheme.radiusMD
-                )
-                .frame(width: width, height: width)
             }
+            .aspectRatio(1, contentMode: .fit)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(playlist.name)
                     .font(.system(size: 14, weight: .medium))
                     .foregroundColor(CisumTheme.textPrimary)
                     .lineLimit(1)
-                Text(playlist.description.isEmpty ? "\(playlist.trackIds.count) bài" : playlist.description)
-                    .font(.system(size: 12))
-                    .foregroundColor(CisumTheme.textSecondary)
+                Text("\(playlist.trackIds.count) bài")
+                    .font(.system(size: 12, weight: .regular, design: .monospaced))
+                    .monospacedDigit()
+                    .foregroundColor(CisumTheme.textMuted)
                     .lineLimit(1)
             }
-            .frame(width: width, alignment: .leading)
         }
+        .frame(width: width, alignment: .leading)
     }
 }

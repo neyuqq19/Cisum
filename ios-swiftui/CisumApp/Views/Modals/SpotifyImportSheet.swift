@@ -23,131 +23,161 @@ public struct SpotifyImportSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
-                Section("Liên kết playlist Spotify công khai") {
-                    TextField("https://open.spotify.com/playlist/...", text: $urlText)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Liên kết playlist Spotify công khai")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(CisumTheme.textSecondary)
 
-                    Button {
-                        Task { await fetchPreview() }
-                    } label: {
-                        HStack {
-                            Spacer()
+                        TextField("https://open.spotify.com/playlist/", text: $urlText)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.URL)
+                            .cisumField()
+
+                        Button {
+                            Task { await fetchPreview() }
+                        } label: {
                             if isLoading {
                                 ProgressView().tint(CisumTheme.bgDeepest)
                             } else {
                                 Text("Lấy bài hát")
-                                    .fontWeight(.medium)
                             }
-                            Spacer()
                         }
-                        .frame(height: 36)
-                        .background(urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? CisumTheme.bgRaised : CisumTheme.textPrimary)
-                        .foregroundColor(urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? CisumTheme.textMuted : CisumTheme.bgDeepest)
-                        .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous))
+                        .buttonStyle(CisumPrimaryButtonStyle(height: 40, fullWidth: true))
+                        .disabled(isLoading || urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .opacity(urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
                     }
-                    .disabled(isLoading || urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                }
+                    .padding(16)
+                    .background(CisumTheme.bgSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous)
+                            .stroke(CisumTheme.borderHairline, lineWidth: 1)
+                    )
 
-                Section {
-                    DisclosureGroup("Playlist trên 100 bài? Kết nối Spotify API") {
-                        TextField("Client ID", text: $clientId)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
-                        SecureField("Client Secret", text: $clientSecret)
-                            .autocorrectionDisabled()
-                            .textInputAutocapitalization(.never)
+                    DisclosureGroup {
+                        VStack(spacing: 12) {
+                            TextField("Client ID", text: $clientId)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                                .cisumField()
+                            SecureField("Client Secret", text: $clientSecret)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                                .cisumField()
+                        }
+                        .padding(.top, 12)
+                    } label: {
+                        Text("Kết nối Spotify API (trên 100 bài)")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(CisumTheme.textSecondary)
                     }
-                }
+                    .padding(16)
+                    .background(CisumTheme.bgSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous)
+                            .stroke(CisumTheme.borderHairline, lineWidth: 1)
+                    )
 
-                if let errorMessage = errorMessage {
-                    Section {
+                    if let errorMessage = errorMessage {
                         Text(errorMessage)
                             .font(.system(size: 13))
                             .foregroundColor(CisumTheme.accent)
-                    }
-                }
-
-                if let preview = preview {
-                    Section("Xem trước") {
-                        HStack(spacing: 12) {
-                            CachedArtworkView(
-                                urlString: preview.coverUrl,
-                                maxPixelSize: 200,
-                                cornerRadius: CisumTheme.radiusSM
-                            )
-                            .frame(width: 64, height: 64)
-
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(preview.name)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundColor(CisumTheme.textPrimary)
-                                Text("\(preview.total) bài")
-                                    .font(.system(size: 12, design: .monospaced))
-                                    .foregroundColor(CisumTheme.textSecondary)
-                                if preview.isFullList == true {
-                                    Text("Đầy đủ")
-                                        .font(.system(size: 11, weight: .medium))
-                                        .foregroundColor(CisumTheme.positive)
-                                } else if preview.hasMoreThan100 == true {
-                                    Text("100 bài đầu — Kết nối API để lấy hết")
-                                        .font(.system(size: 11))
-                                        .foregroundColor(CisumTheme.warning)
-                                }
-                            }
-                        }
-
-                        ForEach(Array(preview.tracks.prefix(15).enumerated()), id: \.element.id) { idx, track in
-                            HStack(spacing: 10) {
-                                Text("\(idx + 1)")
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundColor(CisumTheme.textMuted)
-                                    .frame(width: 22)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(track.title)
-                                        .font(.system(size: 13))
-                                        .foregroundColor(CisumTheme.textPrimary)
-                                        .lineLimit(1)
-                                    Text(track.artist)
-                                        .font(.system(size: 11))
-                                        .foregroundColor(CisumTheme.textSecondary)
-                                        .lineLimit(1)
-                                }
-                                Spacer()
-                                Text(track.formattedDuration)
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundColor(CisumTheme.textMuted)
-                            }
-                        }
-
-                        if preview.total > 15 {
-                            Text("Còn \(preview.total - 15) bài khác")
-                                .font(.system(size: 12))
-                                .foregroundColor(CisumTheme.textMuted)
-                        }
-
-                        Button {
-                            confirmImport(preview)
-                        } label: {
-                            HStack {
-                                Spacer()
-                                Label("Nhập \(preview.total) bài vào Cisum", systemImage: "checkmark")
-                                    .fontWeight(.medium)
-                                Spacer()
-                            }
-                            .frame(height: 38)
-                            .background(CisumTheme.accent)
-                            .foregroundColor(.white)
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(CisumTheme.bgSurface)
                             .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous)
+                                    .stroke(CisumTheme.accent.opacity(0.4), lineWidth: 1)
+                            )
+                    }
+
+                    if let preview = preview {
+                        VStack(alignment: .leading, spacing: 16) {
+                            HStack(spacing: 12) {
+                                CachedArtworkView(
+                                    urlString: preview.coverUrl,
+                                    maxPixelSize: 200,
+                                    cornerRadius: CisumTheme.radiusSM
+                                )
+                                .frame(width: 64, height: 64)
+
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(preview.name)
+                                        .font(.system(size: 15, weight: .medium))
+                                        .foregroundColor(CisumTheme.textPrimary)
+                                    Text("\(preview.total) bài")
+                                        .font(.system(size: 12, design: .monospaced))
+                                        .monospacedDigit()
+                                        .foregroundColor(CisumTheme.textSecondary)
+                                    if preview.isFullList == true {
+                                        Text("Đầy đủ")
+                                            .font(.system(size: 12))
+                                            .foregroundColor(CisumTheme.positive)
+                                    } else if preview.hasMoreThan100 == true {
+                                        Text("Giới hạn 100 bài đầu")
+                                            .font(.system(size: 12))
+                                            .foregroundColor(CisumTheme.warning)
+                                    }
+                                }
+                            }
+
+                            VStack(spacing: 8) {
+                                ForEach(Array(preview.tracks.prefix(15).enumerated()), id: \.offset) { idx, track in
+                                    HStack(spacing: 12) {
+                                        Text("\(idx + 1)")
+                                            .font(.system(size: 12, design: .monospaced))
+                                            .monospacedDigit()
+                                            .foregroundColor(CisumTheme.textMuted)
+                                            .frame(width: 24, alignment: .trailing)
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(track.title)
+                                                .font(.system(size: 13, weight: .medium))
+                                                .foregroundColor(CisumTheme.textPrimary)
+                                                .lineLimit(1)
+                                            Text(track.artist)
+                                                .font(.system(size: 12))
+                                                .foregroundColor(CisumTheme.textSecondary)
+                                                .lineLimit(1)
+                                        }
+                                        Spacer()
+                                        Text(track.formattedDuration)
+                                            .font(.system(size: 12, design: .monospaced))
+                                            .monospacedDigit()
+                                            .foregroundColor(CisumTheme.textMuted)
+                                    }
+                                }
+                            }
+
+                            if preview.total > 15 {
+                                Text("Còn \(preview.total - 15) bài khác")
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .monospacedDigit()
+                                    .foregroundColor(CisumTheme.textMuted)
+                            }
+
+                            Button {
+                                confirmImport(preview)
+                            } label: {
+                                Label("Nhập \(preview.total) bài vào Cisum", systemImage: "checkmark")
+                            }
+                            .buttonStyle(CisumPrimaryButtonStyle(height: 40, fullWidth: true))
                         }
-                        .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                        .padding(16)
+                        .background(CisumTheme.bgSurface)
+                        .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous)
+                                .stroke(CisumTheme.borderHairline, lineWidth: 1)
+                        )
                     }
                 }
+                .padding(16)
             }
-            .scrollContentBackground(.hidden)
             .background(CisumTheme.bgPage)
             .navigationTitle("Nhập Spotify")
             .navigationBarTitleDisplayMode(.inline)

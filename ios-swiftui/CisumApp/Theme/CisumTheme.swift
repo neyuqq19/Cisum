@@ -1,33 +1,38 @@
 import SwiftUI
 
 public enum CisumTheme {
-    // Dark Graphite Ramp (mirrors src/index.css)
+    // Dark Graphite Ramp — anodized studio deck (mirrors src/index.css)
     public static let bgDeepest = Color(hex: 0x0F0F10)
     public static let bgPage = Color(hex: 0x141415)
     public static let bgSurface = Color(hex: 0x19191B)
     public static let bgSurfaceHover = Color(hex: 0x1F1F22)
     public static let bgRaised = Color(hex: 0x232325)
 
-    // Hairlines
+    // Hairlines & top-edge specular
     public static let borderHairline = Color(white: 0.93, opacity: 0.08)
     public static let borderStrong = Color(white: 0.93, opacity: 0.14)
+    public static let highlightTop = Color.white.opacity(0.08)
 
-    // Text Roles
+    // Three Text Roles
     public static let textPrimary = Color(hex: 0xEDEDED)
     public static let textSecondary = Color(hex: 0xA1A1A6)
     public static let textMuted = Color(hex: 0x85858B)
 
-    // Accent & Semantics
+    // Single Accent & Semantics
     public static let accent = Color(hex: 0xE5484D)
     public static let accentMuted = Color(hex: 0xE5484D, opacity: 0.14)
     public static let positive = Color(hex: 0x4CC38A)
     public static let warning = Color(hex: 0xD99B38)
 
-    // Radii
-    public static let radiusXS: CGFloat = 6
+    // Nested Radii (inner = outer - padding, min 4)
+    public static let radiusXS: CGFloat = 4
     public static let radiusSM: CGFloat = 8
     public static let radiusMD: CGFloat = 12
     public static let radiusLG: CGFloat = 16
+
+    // Single Easing Curve
+    public static let easeOut = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.16)
+    public static let sheetEase = Animation.timingCurve(0.22, 1, 0.36, 1, duration: 0.32)
 }
 
 public extension Color {
@@ -36,6 +41,97 @@ public extension Color {
         let g = Double((hex >> 8) & 0xFF) / 255.0
         let b = Double(hex & 0xFF) / 255.0
         self.init(.sRGB, red: r, green: g, blue: b, opacity: opacity)
+    }
+}
+
+public struct CisumPressStyle: ButtonStyle {
+    public init() {}
+
+    public func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
+            .opacity(configuration.isPressed ? 0.88 : 1.0)
+            .animation(CisumTheme.easeOut, value: configuration.isPressed)
+    }
+}
+
+public struct CisumPrimaryButtonStyle: ButtonStyle {
+    public var height: CGFloat = 40
+    public var fullWidth: Bool = false
+
+    public init(height: CGFloat = 40, fullWidth: Bool = false) {
+        self.height = height
+        self.fullWidth = fullWidth
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 14, weight: .medium))
+            .foregroundColor(CisumTheme.bgDeepest)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: height, maxHeight: height)
+            .background(CisumTheme.textPrimary)
+            .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
+            .opacity(configuration.isPressed ? 0.88 : 1.0)
+            .animation(CisumTheme.easeOut, value: configuration.isPressed)
+    }
+}
+
+public struct CisumSecondaryButtonStyle: ButtonStyle {
+    public var height: CGFloat = 40
+    public var fullWidth: Bool = false
+
+    public init(height: CGFloat = 40, fullWidth: Bool = false) {
+        self.height = height
+        self.fullWidth = fullWidth
+    }
+
+    public func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 14, weight: .medium))
+            .foregroundColor(CisumTheme.textPrimary)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: height, maxHeight: height)
+            .background(CisumTheme.bgRaised)
+            .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous)
+                    .stroke(CisumTheme.borderHairline, lineWidth: 1)
+            )
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(CisumTheme.highlightTop)
+                    .frame(height: 1)
+                    .padding(.horizontal, 8)
+            }
+            .scaleEffect(configuration.isPressed ? 0.98 : 1.0)
+            .opacity(configuration.isPressed ? 0.88 : 1.0)
+            .animation(CisumTheme.easeOut, value: configuration.isPressed)
+    }
+}
+
+public struct CisumFieldModifier: ViewModifier {
+    public init() {}
+
+    public func body(content: Content) -> some View {
+        content
+            .font(.system(size: 14))
+            .foregroundColor(CisumTheme.textPrimary)
+            .padding(.horizontal, 12)
+            .frame(height: 44)
+            .background(CisumTheme.bgRaised)
+            .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous)
+                    .stroke(CisumTheme.borderHairline, lineWidth: 1)
+            )
+    }
+}
+
+public extension View {
+    func cisumField() -> some View {
+        modifier(CisumFieldModifier())
     }
 }
 

@@ -20,99 +20,123 @@ public struct PasteLinkSheet: View {
 
     public var body: some View {
         NavigationStack {
-            Form {
-                Section("Liên kết YouTube") {
-                    TextField("https://www.youtube.com/watch?v=...", text: $urlText)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("Liên kết YouTube")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundColor(CisumTheme.textSecondary)
 
-                    Button {
-                        Task { await fetchInfo() }
-                    } label: {
-                        HStack {
-                            Spacer()
+                        TextField("https://youtube.com/watch?v=", text: $urlText)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .keyboardType(.URL)
+                            .cisumField()
+
+                        Button {
+                            Task { await fetchInfo() }
+                        } label: {
                             if isLoading {
                                 ProgressView().tint(CisumTheme.bgDeepest)
                             } else {
                                 Text("Lấy thông tin")
-                                    .fontWeight(.medium)
                             }
-                            Spacer()
                         }
-                        .frame(height: 36)
-                        .background(urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? CisumTheme.bgRaised : CisumTheme.textPrimary)
-                        .foregroundColor(urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? CisumTheme.textMuted : CisumTheme.bgDeepest)
-                        .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous))
+                        .buttonStyle(CisumPrimaryButtonStyle(height: 40, fullWidth: true))
+                        .disabled(isLoading || urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .opacity(urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.5 : 1)
                     }
-                    .disabled(isLoading || urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                }
+                    .padding(16)
+                    .background(CisumTheme.bgSurface)
+                    .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous)
+                            .stroke(CisumTheme.borderHairline, lineWidth: 1)
+                    )
 
-                if let errorMessage = errorMessage {
-                    Section {
+                    if let errorMessage = errorMessage {
                         Text(errorMessage)
                             .font(.system(size: 13))
                             .foregroundColor(CisumTheme.accent)
-                    }
-                }
-
-                if let preview = previewTrack {
-                    Section("Xem trước") {
-                        HStack(spacing: 12) {
-                            CachedArtworkView(
-                                urlString: ThumbnailURL.compact(preview.thumbnail),
-                                maxPixelSize: 160,
-                                cornerRadius: CisumTheme.radiusSM
+                            .padding(12)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(CisumTheme.bgSurface)
+                            .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous)
+                                    .stroke(CisumTheme.accent.opacity(0.4), lineWidth: 1)
                             )
-                            .frame(width: 56, height: 56)
+                    }
 
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(preview.title)
-                                    .font(.system(size: 14, weight: .medium))
-                                    .foregroundColor(CisumTheme.textPrimary)
-                                    .lineLimit(2)
-                                Text(preview.artist)
-                                    .font(.system(size: 12))
+                    if let preview = previewTrack {
+                        VStack(alignment: .leading, spacing: 16) {
+                            HStack(spacing: 12) {
+                                CachedArtworkView(
+                                    urlString: ThumbnailURL.compact(preview.thumbnail),
+                                    maxPixelSize: 160,
+                                    cornerRadius: CisumTheme.radiusSM
+                                )
+                                .frame(width: 56, height: 56)
+
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(preview.title)
+                                        .font(.system(size: 14, weight: .medium))
+                                        .foregroundColor(CisumTheme.textPrimary)
+                                        .lineLimit(2)
+                                    Text(preview.artist)
+                                        .font(.system(size: 12))
+                                        .foregroundColor(CisumTheme.textSecondary)
+                                    Text(preview.formattedDuration)
+                                        .font(.system(size: 12, design: .monospaced))
+                                        .monospacedDigit()
+                                        .foregroundColor(CisumTheme.textMuted)
+                                }
+                            }
+
+                            HStack {
+                                Text("Thêm vào")
+                                    .font(.system(size: 13))
                                     .foregroundColor(CisumTheme.textSecondary)
-                                Text(preview.formattedDuration)
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundColor(CisumTheme.textMuted)
+                                Spacer()
+                                Picker("Thêm vào danh sách", selection: $selectedPlaylistId) {
+                                    Text("Bài hát đã thích").tag("liked-songs")
+                                    ForEach(library.userPlaylists) { pl in
+                                        Text(pl.name).tag(pl.id)
+                                    }
+                                }
+                                .tint(CisumTheme.textPrimary)
+                            }
+
+                            HStack(spacing: 8) {
+                                Button {
+                                    audio.playTrack(preview)
+                                    library.addTrack(preview, to: selectedPlaylistId, auth: auth)
+                                    dismiss()
+                                } label: {
+                                    Label("Phát ngay", systemImage: "play.fill")
+                                }
+                                .buttonStyle(CisumSecondaryButtonStyle(height: 40, fullWidth: true))
+
+                                Button {
+                                    library.addTrack(preview, to: selectedPlaylistId, auth: auth)
+                                    dismiss()
+                                } label: {
+                                    Label("Thêm", systemImage: "checkmark")
+                                }
+                                .buttonStyle(CisumPrimaryButtonStyle(height: 40, fullWidth: true))
                             }
                         }
-
-                        Picker("Thêm vào danh sách", selection: $selectedPlaylistId) {
-                            Text("Bài hát đã thích").tag("liked-songs")
-                            ForEach(library.userPlaylists) { pl in
-                                Text(pl.name).tag(pl.id)
-                            }
-                        }
-
-                        HStack(spacing: 10) {
-                            Button {
-                                audio.playTrack(preview)
-                                library.addTrack(preview, to: selectedPlaylistId, auth: auth)
-                                dismiss()
-                            } label: {
-                                Label("Phát ngay", systemImage: "play.fill")
-                                    .frame(maxWidth: .infinity, minHeight: 38)
-                            }
-                            .buttonStyle(.bordered)
-
-                            Button {
-                                library.addTrack(preview, to: selectedPlaylistId, auth: auth)
-                                dismiss()
-                            } label: {
-                                Label("Thêm", systemImage: "checkmark")
-                                    .frame(maxWidth: .infinity, minHeight: 38)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .tint(CisumTheme.accent)
-                        }
+                        .padding(16)
+                        .background(CisumTheme.bgSurface)
+                        .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous)
+                                .stroke(CisumTheme.borderHairline, lineWidth: 1)
+                        )
                     }
                 }
+                .padding(16)
             }
-            .scrollContentBackground(.hidden)
             .background(CisumTheme.bgPage)
             .navigationTitle("Dán link YouTube")
             .navigationBarTitleDisplayMode(.inline)

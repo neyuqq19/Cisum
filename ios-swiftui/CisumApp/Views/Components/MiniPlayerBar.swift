@@ -29,7 +29,7 @@ public struct MiniPlayerBar: View {
             let liked = library.isLiked(track.id)
 
             VStack(spacing: 0) {
-                HStack(spacing: 10) {
+                HStack(spacing: 12) {
                     CachedArtworkView(
                         urlString: ThumbnailURL.compact(track.thumbnail),
                         maxPixelSize: 120,
@@ -39,12 +39,12 @@ public struct MiniPlayerBar: View {
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text(track.title)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: 14, weight: .medium))
                             .foregroundColor(CisumTheme.textPrimary)
                             .lineLimit(1)
 
                         Text(track.artist)
-                            .font(.system(size: 12))
+                            .font(.system(size: 12, weight: .regular))
                             .foregroundColor(CisumTheme.textSecondary)
                             .lineLimit(1)
                     }
@@ -55,11 +55,11 @@ public struct MiniPlayerBar: View {
                         library.toggleLike(track, auth: auth)
                     } label: {
                         Image(systemName: liked ? "heart.fill" : "heart")
-                            .font(.system(size: 17))
+                            .font(.system(size: 16, weight: .regular))
                             .foregroundColor(liked ? CisumTheme.accent : CisumTheme.textSecondary)
                             .frame(width: 36, height: 36)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(CisumPressStyle())
 
                     Button {
                         audio.togglePlay()
@@ -74,38 +74,44 @@ public struct MiniPlayerBar: View {
                                     .scaleEffect(0.7)
                             } else {
                                 Image(systemName: audio.isPlaying ? "pause.fill" : "play.fill")
-                                    .font(.system(size: 13, weight: .semibold))
+                                    .font(.system(size: 12, weight: .medium))
                                     .foregroundColor(CisumTheme.bgDeepest)
                                     .offset(x: audio.isPlaying ? 0 : 1)
                             }
                         }
+                        .frame(width: 36, height: 36)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(CisumPressStyle())
 
                     Button {
                         audio.playNext(isManualSkip: true)
                     } label: {
                         Image(systemName: "forward.fill")
-                            .font(.system(size: 16))
+                            .font(.system(size: 16, weight: .regular))
                             .foregroundColor(CisumTheme.textPrimary)
                             .frame(width: 36, height: 36)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(CisumPressStyle())
                 }
                 .padding(.horizontal, 8)
-                .frame(height: 58)
+                .frame(height: 60)
 
                 MiniProgressBar(progress: audio.progress)
             }
-            .background(CisumTheme.bgSurface.opacity(0.96))
-            .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous))
+            .background(CisumTheme.bgSurface)
+            .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusLG, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous)
+                RoundedRectangle(cornerRadius: CisumTheme.radiusLG, style: .continuous)
                     .stroke(CisumTheme.borderStrong, lineWidth: 1)
             )
-            .shadow(color: .black.opacity(0.45), radius: 12, x: 0, y: 6)
-            .padding(.horizontal, 8)
-            .padding(.bottom, 6)
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(CisumTheme.highlightTop)
+                    .frame(height: 1)
+                    .padding(.horizontal, 16)
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
             .contentShape(Rectangle())
             .onTapGesture {
                 audio.isFullscreenPresented = true

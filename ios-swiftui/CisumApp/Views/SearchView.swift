@@ -36,12 +36,14 @@ public struct SearchView: View {
 
     public var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 16) {
                 // Search field
-                HStack(spacing: 10) {
+                HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass")
+                        .font(.system(size: 16, weight: .regular))
                         .foregroundColor(CisumTheme.textMuted)
                     TextField("Tìm bài hát hoặc nghệ sĩ", text: $query)
+                        .font(.system(size: 14))
                         .foregroundColor(CisumTheme.textPrimary)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
@@ -57,8 +59,10 @@ public struct SearchView: View {
                             searchTask?.cancel()
                         } label: {
                             Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 16, weight: .regular))
                                 .foregroundColor(CisumTheme.textMuted)
                         }
+                        .buttonStyle(CisumPressStyle())
                     }
                 }
                 .padding(.horizontal, 12)
@@ -70,7 +74,7 @@ public struct SearchView: View {
                         .stroke(CisumTheme.borderStrong, lineWidth: 1)
                 )
 
-                // Chips
+                // Chips (control radius, not full capsules)
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         ForEach(Self.suggestChips, id: \.self) { chip in
@@ -84,46 +88,49 @@ public struct SearchView: View {
                                     .padding(.horizontal, 12)
                                     .frame(height: 32)
                                     .background(query == chip ? CisumTheme.textPrimary : CisumTheme.bgSurface)
-                                    .clipShape(Capsule())
+                                    .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous))
                                     .overlay(
-                                        Capsule().stroke(CisumTheme.borderHairline, lineWidth: 1)
+                                        RoundedRectangle(cornerRadius: CisumTheme.radiusSM, style: .continuous)
+                                            .stroke(query == chip ? Color.clear : CisumTheme.borderHairline, lineWidth: 1)
                                     )
                             }
+                            .buttonStyle(CisumPressStyle())
                         }
                     }
                 }
 
                 if isLoading {
-                    HStack(spacing: 10) {
+                    HStack(spacing: 8) {
                         ProgressView().tint(CisumTheme.accent)
-                        Text("Đang tìm trên YouTube...")
+                        Text("Đang tìm trên YouTube")
                             .font(.system(size: 13))
                             .foregroundColor(CisumTheme.textSecondary)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 32)
                 } else if hasSearched {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(alignment: .firstTextBaseline) {
                             Text("Kết quả cho “\(query)”")
                                 .font(.system(size: 16, weight: .medium))
                                 .foregroundColor(CisumTheme.textPrimary)
                                 .lineLimit(1)
                             Spacer()
                             Text("\(results.count) bài")
-                                .font(.system(size: 12))
+                                .font(.system(size: 12, weight: .regular, design: .monospaced))
+                                .monospacedDigit()
                                 .foregroundColor(CisumTheme.textMuted)
                         }
 
                         if results.isEmpty {
                             VStack(spacing: 8) {
                                 Image(systemName: "music.note")
-                                    .font(.system(size: 30))
+                                    .font(.system(size: 28, weight: .regular))
                                     .foregroundColor(CisumTheme.textMuted)
                                 Text("Không tìm thấy bài hát")
                                     .font(.system(size: 15, weight: .medium))
                                     .foregroundColor(CisumTheme.textPrimary)
-                                Text("Thử tìm kiếm với từ khóa khác.")
+                                Text("Thử từ khóa khác")
                                     .font(.system(size: 13))
                                     .foregroundColor(CisumTheme.textSecondary)
                             }
@@ -131,7 +138,7 @@ public struct SearchView: View {
                             .padding(.vertical, 40)
                         } else {
                             LazyVStack(spacing: 2) {
-                                ForEach(Array(results.enumerated()), id: \.element.id) { idx, track in
+                                ForEach(Array(results.enumerated()), id: \.offset) { idx, track in
                                     TrackRowView(track: track, index: idx, trackList: results)
                                 }
                             }
@@ -143,33 +150,31 @@ public struct SearchView: View {
                             .font(.system(size: 18, weight: .medium))
                             .foregroundColor(CisumTheme.textPrimary)
 
-                        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+                        LazyVGrid(
+                            columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)],
+                            spacing: 12
+                        ) {
                             ForEach(Self.genres) { genre in
                                 Button {
                                     query = genre.query
                                     scheduleSearch(genre.query, immediate: true)
                                 } label: {
                                     VStack(alignment: .leading, spacing: 16) {
-                                        HStack {
-                                            Circle()
-                                                .fill(Color(hex: genre.dotHex))
-                                                .frame(width: 10, height: 10)
-                                            Spacer()
-                                            Image(systemName: "arrow.up.right")
-                                                .font(.system(size: 13))
-                                                .foregroundColor(CisumTheme.textMuted)
-                                        }
-                                        VStack(alignment: .leading, spacing: 2) {
+                                        Circle()
+                                            .fill(Color(hex: genre.dotHex))
+                                            .frame(width: 8, height: 8)
+
+                                        VStack(alignment: .leading, spacing: 4) {
                                             Text(genre.name)
-                                                .font(.system(size: 15, weight: .medium))
+                                                .font(.system(size: 14, weight: .medium))
                                                 .foregroundColor(CisumTheme.textPrimary)
                                             Text(genre.sub)
-                                                .font(.system(size: 12))
-                                                .foregroundColor(CisumTheme.textSecondary)
+                                                .font(.system(size: 12, weight: .regular))
+                                                .foregroundColor(CisumTheme.textMuted)
                                                 .lineLimit(1)
                                         }
                                     }
-                                    .padding(14)
+                                    .padding(16)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .background(CisumTheme.bgSurface)
                                     .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous))
@@ -178,14 +183,15 @@ public struct SearchView: View {
                                             .stroke(CisumTheme.borderHairline, lineWidth: 1)
                                     )
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(CisumPressStyle())
                             }
                         }
                     }
+                    .padding(.top, 8)
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 12)
+            .padding(.vertical, 16)
         }
         .background(CisumTheme.bgPage)
         .navigationTitle("Tìm kiếm")
