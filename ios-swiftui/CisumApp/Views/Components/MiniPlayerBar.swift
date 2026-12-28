@@ -1,0 +1,115 @@
+import SwiftUI
+
+private struct MiniProgressBar: View {
+    @ObservedObject var progress: PlaybackProgressStore
+
+    private var ratio: CGFloat {
+        guard progress.duration > 0 else { return 0 }
+        return CGFloat(min(1, max(0, progress.currentTime / progress.duration)))
+    }
+
+    var body: some View {
+        Rectangle()
+            .fill(CisumTheme.accent)
+            .frame(height: 2)
+            .scaleEffect(x: ratio, y: 1, anchor: .leading)
+            .animation(.linear(duration: 0.3), value: ratio)
+    }
+}
+
+public struct MiniPlayerBar: View {
+    @EnvironmentObject private var audio: AudioPlayerManager
+    @EnvironmentObject private var library: LibraryStore
+    @EnvironmentObject private var auth: AuthManager
+
+    public init() {}
+
+    public var body: some View {
+        if let track = audio.currentTrack {
+            let liked = library.isLiked(track.id)
+
+            VStack(spacing: 0) {
+                HStack(spacing: 10) {
+                    CachedArtworkView(
+                        urlString: ThumbnailURL.compact(track.thumbnail),
+                        maxPixelSize: 120,
+                        cornerRadius: CisumTheme.radiusSM
+                    )
+                    .frame(width: 44, height: 44)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track.title)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(CisumTheme.textPrimary)
+                            .lineLimit(1)
+
+                        Text(track.artist)
+                            .font(.system(size: 12))
+                            .foregroundColor(CisumTheme.textSecondary)
+                            .lineLimit(1)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    Button {
+                        library.toggleLike(track, auth: auth)
+                    } label: {
+                        Image(systemName: liked ? "heart.fill" : "heart")
+                            .font(.system(size: 17))
+                            .foregroundColor(liked ? CisumTheme.accent : CisumTheme.textSecondary)
+                            .frame(width: 36, height: 36)
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        audio.togglePlay()
+                    } label: {
+                        ZStack {
+                            Circle()
+                                .fill(CisumTheme.textPrimary)
+                                .frame(width: 32, height: 32)
+                            if audio.isLoadingTrack {
+                                ProgressView()
+                                    .tint(CisumTheme.bgDeepest)
+                                    .scaleEffect(0.7)
+                            } else {
+                                Image(systemName: audio.isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(CisumTheme.bgDeepest)
+                                    .offset(x: audio.isPlaying ? 0 : 1)
+                            }
+                        }
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        audio.playNext(isManualSkip: true)
+                    } label: {
+                        Image(systemName: "forward.fill")
+                            .font(.system(size: 16))
+                            .foregroundColor(CisumTheme.textPrimary)
+                            .frame(width: 36, height: 36)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 8)
+                .frame(height: 58)
+
+                MiniProgressBar(progress: audio.progress)
+            }
+            .background(CisumTheme.bgSurface.opacity(0.96))
+            .clipShape(RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: CisumTheme.radiusMD, style: .continuous)
+                    .stroke(CisumTheme.borderStrong, lineWidth: 1)
+            )
+            .shadow(color: .black.opacity(0.45), radius: 12, x: 0, y: 6)
+            .padding(.horizontal, 8)
+            .padding(.bottom, 6)
+            .contentShape(Rectangle())
+            .onTapGesture {
+                audio.isFullscreenPresented = true
+            }
+        }
+    }
+}

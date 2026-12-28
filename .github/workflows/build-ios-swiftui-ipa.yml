@@ -1,0 +1,84 @@
+name: Build iOS SwiftUI IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'ios-swiftui/**'
+      - 'public/icons/icon-512.png'
+      - '.github/workflows/build-ios-swiftui-ipa.yml'
+
+jobs:
+  build-swiftui-ipa:
+    name: Test & Build Unsigned Cisum-SwiftUI.ipa
+    runs-on: macos-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate 1024x1024 AppIcon
+        run: |
+          set -euo pipefail
+          sips -z 1024 1024 public/icons/icon-512.png --out ios-swiftui/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+          ls -lh ios-swiftui/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+
+      - name: Generate Xcode project
+        working-directory: ios-swiftui
+        run: xcodegen generate
+
+      - name: Run CisumCoreTests on iOS Simulator
+        working-directory: ios-swiftui
+        run: |
+          set -euo pipefail
+          SIM_ID=$(xcrun simctl list devices available iPhone --json | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) for x in v if x.get('isAvailable')))")
+          echo "Testing on simulator $SIM_ID"
+          xcodebuild \
+            -project Cisum.xcodeproj \
+            -scheme Cisum \
+            -destination "platform=iOS Simulator,id=$SIM_ID" \
+            test
+
+      - name: Build unsigned iOS Release app
+        working-directory: ios-swiftui
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project Cisum.xcodeproj \
+            -scheme Cisum \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/ios \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package Payload into Cisum-SwiftUI.ipa
+        working-directory: ios-swiftui
+        run: |
+          set -euo pipefail
+          APP_PATH="build/ios/Build/Products/Release-iphoneos/Cisum.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Cisum.app not found at $APP_PATH"
+            find build/ios -maxdepth 5 -name "*.app"
+            exit 1
+          fi
+          rm -rf Payload Cisum-SwiftUI.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/Cisum.app
+          zip -qry Cisum-SwiftUI.ipa Payload
+          ls -lh Cisum-SwiftUI.ipa
+
+      - name: Upload Cisum-SwiftUI.ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cisum-SwiftUI-IPA
+          path: ios-swiftui/Cisum-SwiftUI.ipa
+          retention-days: 30
