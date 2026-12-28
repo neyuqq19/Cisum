@@ -4,10 +4,11 @@ import { useAudio } from '../context/AudioContext';
 import PlaylistCard from '../components/PlaylistCard';
 import TrackItem from '../components/TrackItem';
 import { apiUrl } from '../services/nativeAudio';
+import { getCompactThumbnail } from '../utils/thumbnails';
 import { Heart, Play, Search, Link as LinkIcon } from 'lucide-react';
 
 export default function HomeView({ onOpenPasteModal }) {
-  const { playlists, allTracks, setActiveView } = useLibrary();
+  const { playlists, allTracks, tracksById, setActiveView } = useLibrary();
   const { playTrack } = useAudio();
   const [trendingTracks, setTrendingTracks] = useState([]);
 
@@ -30,7 +31,7 @@ export default function HomeView({ onOpenPasteModal }) {
   const handlePlayLiked = (e) => {
     e.stopPropagation();
     const likedSongs = (likedPl?.trackIds || [])
-      .map(id => allTracks.find(t => t.id === id))
+      .map(id => tracksById.get(id))
       .filter(Boolean);
 
     if (likedSongs.length > 0) {
@@ -72,7 +73,13 @@ export default function HomeView({ onOpenPasteModal }) {
               className="apple-quick-tile"
               onClick={() => setActiveView(pl.id)}
             >
-              <img src={pl.coverUrl} alt="" className="quick-thumb-squircle" />
+              <img
+                src={getCompactThumbnail(pl.coverUrl)}
+                alt=""
+                className="quick-thumb-squircle"
+                loading="lazy"
+                decoding="async"
+              />
               <div className="quick-text-box">
                 <span className="quick-title">{pl.name}</span>
                 <span className="quick-sub">{pl.trackIds?.length || 0} bài</span>

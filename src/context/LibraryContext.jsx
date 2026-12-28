@@ -1,11 +1,13 @@
-import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { 
   initializeDb, 
   getAllPlaylists, 
   getAllTracks, 
   savePlaylist, 
+  savePlaylistsBatch,
   deletePlaylist as dbDeletePlaylist,
-  saveTrack 
+  saveTrack,
+  saveTracksBatch
 } from '../services/db';
 import { useAuth } from './AuthContext';
 import { 
@@ -75,10 +77,8 @@ export function LibraryProvider({ children }) {
           setLikedTrackIds(new Set(likedPl.trackIds));
         }
 
-        // Lưu vào IndexedDB để cache
-        for (const pl of cloudPlaylists) {
-          await savePlaylist(pl);
-        }
+        // Lưu vào IndexedDB theo lô để cache
+        await savePlaylistsBatch(cloudPlaylists);
         setTimeout(() => { isSyncingFromCloudRef.current = false; }, 300);
       } else {
         // Nếu cloud chưa có dữ liệu gì (người dùng mới đăng nhập), đẩy dữ liệu local hiện tại lên Cloud
@@ -95,9 +95,7 @@ export function LibraryProvider({ children }) {
     unsubTracks = subscribeUserTracks(currentUser.uid, async (cloudTracks) => {
       if (cloudTracks && cloudTracks.length > 0) {
         setAllTracks(cloudTracks);
-        for (const trk of cloudTracks) {
-          await saveTrack(trk);
-        }
+        await saveTracksBatch(cloudTracks);
       }
     });
 
@@ -270,8 +268,8 @@ export function LibraryProvider({ children }) {
 
   // Nhập playlist từ bên ngoài (Spotify, YouTube, v.v.)
   const importPlaylist = async (newPlaylist, tracks = []) => {
-    for (const track of tracks) {
-      await saveTrack(track);
+    if (tracks.length > 0) {
+      await saveTracksBatch(tracks);
     }
     setAllTracks(prev => {
       const map = new Map(prev.map(t => [t.id, t]));
@@ -292,27 +290,44 @@ export function LibraryProvider({ children }) {
     return newPlaylist;
   };
 
+  const tracksById = useMemo(
+    () => new Map(allTracks.map(t => [t.id, t])),
+    [allTracks]
+  );
+
+  const contextValue = useMemo(() => ({
+    playlists,
+    allTracks,
+    tracksById,
+    likedTrackIds,
+    activeView,
+    isLoading,
+    isCreateModalOpen,
+    setPlaylists,
+    setAllTracks,
+    setActiveView,
+    setIsCreateModalOpen,
+    createPlaylist,
+    importPlaylist,
+    deletePlaylist,
+    updatePlaylist,
+    addTrackToPlaylist,
+    removeTrackFromPlaylist,
+    toggleLikeTrack,
+    uploadLocalDataToCloud
+  }), [
+    playlists,
+    allTracks,
+    tracksById,
+    likedTrackIds,
+    activeView,
+    isLoading,
+    isCreateModalOpen,
+    currentUser
+  ]);
+
   return (
-    <LibraryContext.Provider value={{
-      playlists,
-      allTracks,
-      likedTrackIds,
-      activeView,
-      isLoading,
-      isCreateModalOpen,
-      setPlaylists,
-      setAllTracks,
-      setActiveView,
-      setIsCreateModalOpen,
-      createPlaylist,
-      importPlaylist,
-      deletePlaylist,
-      updatePlaylist,
-      addTrackToPlaylist,
-      removeTrackFromPlaylist,
-      toggleLikeTrack,
-      uploadLocalDataToCloud
-    }}>
+    <LibraryContext.Provider value={contextValue}>
       {children}
     </LibraryContext.Provider>
   );

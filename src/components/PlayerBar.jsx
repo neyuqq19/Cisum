@@ -1,6 +1,7 @@
 import React from 'react';
-import { useAudio } from '../context/AudioContext';
+import { useAudio, useAudioProgress } from '../context/AudioContext';
 import { useLibrary } from '../context/LibraryContext';
+import { getCompactThumbnail } from '../utils/thumbnails';
 import {
   Play,
   Pause,
@@ -16,12 +17,36 @@ import {
   Activity
 } from 'lucide-react';
 
+function DockScrubber({ seek, formatTime }) {
+  const { currentTime, duration } = useAudioProgress();
+  const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
+
+  return (
+    <div className="dock-scrub-row slider-box">
+      <span className="dock-time">{formatTime(currentTime)}</span>
+      <div className="dock-slider-wrap">
+        <input
+          type="range"
+          aria-label="Vị trí phát"
+          min="0"
+          max={duration || 100}
+          value={currentTime}
+          onChange={(e) => seek(Number(e.target.value))}
+          className="apple-slider"
+          style={{
+            background: `linear-gradient(to right, var(--accent) ${progressPercent}%, rgba(237,237,237,0.14) ${progressPercent}%)`
+          }}
+        />
+      </div>
+      <span className="dock-time">{formatTime(duration)}</span>
+    </div>
+  );
+}
+
 export default function PlayerBar() {
   const {
     currentTrack,
     isPlaying,
-    currentTime,
-    duration,
     volume,
     isMuted,
     isShuffle,
@@ -53,7 +78,6 @@ export default function PlayerBar() {
   }
 
   const isLiked = likedTrackIds.has(currentTrack.id);
-  const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
 
   return (
     <div className="apple-floating-dock-wrapper">
@@ -66,9 +90,10 @@ export default function PlayerBar() {
             title="Mở toàn màn hình"
           >
             <img
-              src={currentTrack.thumbnail || '/favicon.svg'}
+              src={getCompactThumbnail(currentTrack.thumbnail) || '/favicon.svg'}
               alt={currentTrack.title}
               className="dock-thumb-img"
+              decoding="async"
             />
           </div>
           <div className="dock-meta">
@@ -138,24 +163,7 @@ export default function PlayerBar() {
             </button>
           </div>
 
-          <div className="dock-scrub-row slider-box">
-            <span className="dock-time">{formatTime(currentTime)}</span>
-            <div className="dock-slider-wrap">
-              <input
-                type="range"
-                aria-label="Vị trí phát"
-                min="0"
-                max={duration || 100}
-                value={currentTime}
-                onChange={(e) => seek(Number(e.target.value))}
-                className="apple-slider"
-                style={{
-                  background: `linear-gradient(to right, var(--accent) ${progressPercent}%, rgba(237,237,237,0.14) ${progressPercent}%)`
-                }}
-              />
-            </div>
-            <span className="dock-time">{formatTime(duration)}</span>
-          </div>
+          <DockScrubber seek={seek} formatTime={formatTime} />
         </div>
 
         {/* Right: Visualizer, Volume & Fullscreen */}

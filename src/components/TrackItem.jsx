@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
+import React, { useState, memo } from 'react';
 import { useAudio } from '../context/AudioContext';
 import { useLibrary } from '../context/LibraryContext';
+import { getCompactThumbnail } from '../utils/thumbnails';
 import { Play, Pause, Heart, MoreHorizontal, Plus, Trash2, Check } from 'lucide-react';
 
-export default function TrackItem({ track, index, playlistId = null, trackList = null }) {
+function TrackItem({ track, index, playlistId = null, trackList = null }) {
   const { currentTrack, isPlaying, playTrack, togglePlay } = useAudio();
   const { likedTrackIds, toggleLikeTrack, playlists, addTrackToPlaylist, removeTrackFromPlaylist } = useLibrary();
   const [showMenu, setShowMenu] = useState(false);
@@ -65,9 +66,13 @@ export default function TrackItem({ track, index, playlistId = null, trackList =
       {/* Thumbnail + Meta */}
       <div className="apple-track-main">
         <img
-          src={track.thumbnail || '/favicon.svg'}
+          src={getCompactThumbnail(track.thumbnail) || '/favicon.svg'}
           alt={track.title}
           className="apple-track-thumb"
+          loading="lazy"
+          decoding="async"
+          width={40}
+          height={40}
         />
         <div className="apple-track-info">
           <span className={`apple-song-name ${isCurrent ? 'coral-text' : ''}`}>
@@ -148,3 +153,5 @@ export default function TrackItem({ track, index, playlistId = null, trackList =
     </div>
   );
 }
+
+export default memo(TrackItem);

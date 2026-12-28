@@ -1,6 +1,7 @@
 import React from 'react';
-import { useAudio } from '../context/AudioContext';
+import { useAudio, useAudioProgress } from '../context/AudioContext';
 import { useLibrary } from '../context/LibraryContext';
+import { getCompactThumbnail } from '../utils/thumbnails';
 import {
   ChevronDown,
   Play,
@@ -16,12 +17,38 @@ import {
   VolumeX
 } from 'lucide-react';
 
+function FullscreenScrubber({ seek, formatTime }) {
+  const { currentTime, duration } = useAudioProgress();
+  const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
+
+  return (
+    <div className="apple-fs-scrub-col">
+      <div className="slider-box">
+        <input
+          type="range"
+          aria-label="Vị trí phát"
+          min="0"
+          max={duration || 100}
+          value={currentTime}
+          onChange={(e) => seek(Number(e.target.value))}
+          className="apple-slider"
+          style={{
+            background: `linear-gradient(to right, var(--accent) ${progressPercent}%, rgba(237,237,237,0.18) ${progressPercent}%)`
+          }}
+        />
+      </div>
+      <div className="apple-fs-time-row">
+        <span>{formatTime(currentTime)}</span>
+        <span>{formatTime(duration)}</span>
+      </div>
+    </div>
+  );
+}
+
 export default function FullscreenPlayer() {
   const {
     currentTrack,
     isPlaying,
-    currentTime,
-    duration,
     volume,
     isMuted,
     isShuffle,
@@ -46,14 +73,14 @@ export default function FullscreenPlayer() {
   if (!isFullscreenOpen || !currentTrack) return null;
 
   const isLiked = likedTrackIds.has(currentTrack.id);
-  const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
+  const ambientSrc = getCompactThumbnail(currentTrack.thumbnail) || '/favicon.svg';
 
   return (
     <div className={`apple-fullscreen-modal ${isFullscreenOpen ? 'open' : ''}`} role="dialog" aria-modal="true" aria-label="Đang phát">
-      {/* Static Subtle Ambient Wash from Current Cover */}
+      {/* Static Subtle Ambient Wash from Compact Cover */}
       <div
         className="apple-ambient-aurora"
-        style={{ backgroundImage: `url(${currentTrack.thumbnail || '/favicon.svg'})` }}
+        style={{ backgroundImage: `url(${ambientSrc})` }}
       />
       <div className="apple-aurora-overlay" />
 
@@ -130,26 +157,7 @@ export default function FullscreenPlayer() {
         </div>
 
         {/* Scrub Slider */}
-        <div className="apple-fs-scrub-col">
-          <div className="slider-box">
-            <input
-              type="range"
-              aria-label="Vị trí phát"
-              min="0"
-              max={duration || 100}
-              value={currentTime}
-              onChange={(e) => seek(Number(e.target.value))}
-              className="apple-slider"
-              style={{
-                background: `linear-gradient(to right, var(--accent) ${progressPercent}%, rgba(237,237,237,0.18) ${progressPercent}%)`
-              }}
-            />
-          </div>
-          <div className="apple-fs-time-row">
-            <span>{formatTime(currentTime)}</span>
-            <span>{formatTime(duration)}</span>
-          </div>
-        </div>
+        <FullscreenScrubber seek={seek} formatTime={formatTime} />
 
         {/* Controls */}
         <div className="apple-fs-controls-wrap">

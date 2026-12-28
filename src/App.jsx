@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { AuthProvider } from './context/AuthContext';
 import { AudioProvider } from './context/AudioContext';
 import { LibraryProvider, useLibrary } from './context/LibraryContext';
+import { isNativeIOS } from './services/nativeAudio';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import MobileTabBar from './components/MobileTabBar';
@@ -21,8 +22,38 @@ import LibraryView from './views/LibraryView';
 import './index.css';
 import './App.css';
 
+function useIsMobile() {
+  const getInitial = () => {
+    if (isNativeIOS()) return true;
+    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+      return window.matchMedia('(max-width: 768px)').matches;
+    }
+    return false;
+  };
+
+  const [isMobile, setIsMobile] = useState(getInitial);
+
+  useEffect(() => {
+    if (isNativeIOS() || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(max-width: 768px)');
+    const handleChange = (e) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    if (mq.addEventListener) {
+      mq.addEventListener('change', handleChange);
+      return () => mq.removeEventListener('change', handleChange);
+    }
+    mq.addListener?.(handleChange);
+    return () => mq.removeListener?.(handleChange);
+  }, []);
+
+  return isMobile;
+}
+
 function MainAppContent() {
   const { activeView } = useLibrary();
+  const isMobile = useIsMobile();
   const [isPasteModalOpen, setIsPasteModalOpen] = useState(false);
   const [isSpotifyModalOpen, setIsSpotifyModalOpen] = useState(false);
   const [isFirebaseModalOpen, setIsFirebaseModalOpen] = useState(false);
@@ -58,8 +89,8 @@ function MainAppContent() {
 
   return (
     <div className="apple-app-layout">
-      {/* Sidebar cho Desktop / iPad */}
-      <Sidebar />
+      {/* Sidebar chỉ mount cho Desktop / iPad */}
+      {!isMobile && <Sidebar />}
 
       {/* 3. Khu vực nội dung chính */}
       <main className="apple-main-content">
@@ -73,14 +104,12 @@ function MainAppContent() {
         </div>
       </main>
 
-      {/* 4. Floating Capsule Player Bar cho Desktop */}
-      <PlayerBar />
+      {/* 4. Floating Capsule Player Bar chỉ mount cho Desktop */}
+      {!isMobile && <PlayerBar />}
 
-      {/* 5. Mini Player nổi cho Mobile / iOS */}
-      <MiniPlayer />
-
-      {/* 6. Bottom Navigation Tab Bar cho iOS */}
-      <MobileTabBar />
+      {/* 5-6. Mini Player & Bottom Navigation Tab Bar chỉ mount cho Mobile / iOS */}
+      {isMobile && <MiniPlayer />}
+      {isMobile && <MobileTabBar />}
 
       {/* 7. Màn hình phát nhạc toàn màn hình (Apple Music Fullscreen Now Playing) */}
       <FullscreenPlayer />

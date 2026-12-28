@@ -3,24 +3,32 @@ import { openDB } from 'idb';
 const DB_NAME = 'cisum_music_db';
 const DB_VERSION = 1;
 
-// Khởi tạo Database IndexedDB
-export async function getDb() {
-  return openDB(DB_NAME, DB_VERSION, {
-    upgrade(db) {
-      // Bảng lưu trữ playlist
-      if (!db.objectStoreNames.contains('playlists')) {
-        db.createObjectStore('playlists', { keyPath: 'id' });
+let dbPromise = null;
+
+// Khởi tạo Database IndexedDB (singleton)
+export function getDb() {
+  if (!dbPromise) {
+    dbPromise = openDB(DB_NAME, DB_VERSION, {
+      upgrade(db) {
+        // Bảng lưu trữ playlist
+        if (!db.objectStoreNames.contains('playlists')) {
+          db.createObjectStore('playlists', { keyPath: 'id' });
+        }
+        // Bảng lưu trữ bài hát cá nhân / đã thêm
+        if (!db.objectStoreNames.contains('tracks')) {
+          db.createObjectStore('tracks', { keyPath: 'id' });
+        }
+        // Bảng cài đặt / lịch sử
+        if (!db.objectStoreNames.contains('metadata')) {
+          db.createObjectStore('metadata', { keyPath: 'key' });
+        }
       }
-      // Bảng lưu trữ bài hát cá nhân / đã thêm
-      if (!db.objectStoreNames.contains('tracks')) {
-        db.createObjectStore('tracks', { keyPath: 'id' });
-      }
-      // Bảng cài đặt / lịch sử
-      if (!db.objectStoreNames.contains('metadata')) {
-        db.createObjectStore('metadata', { keyPath: 'key' });
-      }
-    }
-  });
+    }).catch((err) => {
+      dbPromise = null;
+      throw err;
+    });
+  }
+  return dbPromise;
 }
 
 // Dữ liệu bài hát mẫu khởi tạo ban đầu (chất lượng cao từ YouTube)
@@ -146,6 +154,16 @@ export async function savePlaylist(playlist) {
   return db.put('playlists', playlist);
 }
 
+export async function savePlaylistsBatch(playlists = []) {
+  if (!playlists.length) return;
+  const db = await getDb();
+  const tx = db.transaction('playlists', 'readwrite');
+  await Promise.all([
+    ...playlists.map((playlist) => tx.store.put(playlist)),
+    tx.done
+  ]);
+}
+
 export async function deletePlaylist(id) {
   const db = await getDb();
   return db.delete('playlists', id);
@@ -165,6 +183,16 @@ export async function getTrackById(id) {
 export async function saveTrack(track) {
   const db = await getDb();
   return db.put('tracks', track);
+}
+
+export async function saveTracksBatch(tracks = []) {
+  if (!tracks.length) return;
+  const db = await getDb();
+  const tx = db.transaction('tracks', 'readwrite');
+  await Promise.all([
+    ...tracks.map((track) => tx.store.put(track)),
+    tx.done
+  ]);
 }
 
 export async function deleteTrack(id) {

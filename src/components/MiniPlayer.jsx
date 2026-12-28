@@ -1,14 +1,25 @@
 import React from 'react';
-import { useAudio } from '../context/AudioContext';
+import { useAudio, useAudioProgress } from '../context/AudioContext';
 import { useLibrary } from '../context/LibraryContext';
+import { getCompactThumbnail } from '../utils/thumbnails';
 import { Play, Pause, Heart, SkipForward } from 'lucide-react';
+
+function MiniProgressBar() {
+  const { currentTime, duration } = useAudioProgress();
+  const progressRatio = duration > 0 ? Math.min(1, Math.max(0, currentTime / duration)) : 0;
+
+  return (
+    <div
+      className="mini-apple-progress-bar"
+      style={{ transform: `scaleX(${progressRatio})` }}
+    />
+  );
+}
 
 export default function MiniPlayer() {
   const {
     currentTrack,
     isPlaying,
-    currentTime,
-    duration,
     togglePlay,
     playNext,
     setIsFullscreenOpen
@@ -19,7 +30,6 @@ export default function MiniPlayer() {
   if (!currentTrack) return null;
 
   const isLiked = likedTrackIds.has(currentTrack.id);
-  const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
 
   return (
     <div
@@ -27,9 +37,12 @@ export default function MiniPlayer() {
       onClick={() => setIsFullscreenOpen(true)}
     >
       <img
-        src={currentTrack.thumbnail || '/favicon.svg'}
+        src={getCompactThumbnail(currentTrack.thumbnail) || '/favicon.svg'}
         alt={currentTrack.title}
         className="mini-squircle-thumb"
+        decoding="async"
+        width={44}
+        height={44}
       />
 
       <div className="mini-text-wrap">
@@ -79,10 +92,7 @@ export default function MiniPlayer() {
         <SkipForward size={18} strokeWidth={1.5} />
       </button>
 
-      <div
-        className="mini-apple-progress-bar"
-        style={{ width: `${progressPercent}%` }}
-      />
+      <MiniProgressBar />
     </div>
   );
 }

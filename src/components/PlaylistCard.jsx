@@ -1,17 +1,18 @@
-import React from 'react';
+import React, { useMemo, memo } from 'react';
 import { useLibrary } from '../context/LibraryContext';
 import { useAudio } from '../context/AudioContext';
 import { Play } from 'lucide-react';
 
-export default function PlaylistCard({ playlist }) {
-  const { setActiveView, allTracks } = useLibrary();
+function PlaylistCard({ playlist }) {
+  const { setActiveView, tracksById } = useLibrary();
   const { playTrack } = useAudio();
 
-  if (!playlist) return null;
+  const playlistTracks = useMemo(
+    () => (playlist?.trackIds || []).map(id => tracksById.get(id)).filter(Boolean),
+    [playlist?.trackIds, tracksById]
+  );
 
-  const playlistTracks = (playlist.trackIds || [])
-    .map(id => allTracks.find(t => t.id === id))
-    .filter(Boolean);
+  if (!playlist) return null;
 
   const handlePlayClick = (e) => {
     e.stopPropagation();
@@ -30,6 +31,8 @@ export default function PlaylistCard({ playlist }) {
           src={playlist.coverUrl || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=400&auto=format&fit=crop&q=80'}
           alt={playlist.name}
           className="apple-card-img"
+          loading="lazy"
+          decoding="async"
         />
         <button
           className="apple-card-play-circle"
@@ -50,3 +53,5 @@ export default function PlaylistCard({ playlist }) {
     </div>
   );
 }
+
+export default memo(PlaylistCard);

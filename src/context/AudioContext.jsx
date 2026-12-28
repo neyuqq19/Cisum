@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useState, useEffect, useRef, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { CisumNative, apiUrl, isNativeIOS, extractNativeAudioCandidates, clearCachedAudioUrl } from '../services/nativeAudio';
 
 const AudioContext = createContext(null);
+const AudioProgressContext = createContext({ currentTime: 0, duration: 0 });
 
 // Thuật toán xáo bài Fisher-Yates chuẩn (Uniform random distribution)
 const shuffleIndices = (arr) => {
@@ -39,12 +40,14 @@ export function AudioProvider({ children }) {
   const ytPlayerRef = useRef(null);
   const [isPlayerReady, setIsPlayerReady] = useState(false);
   const [useNativeAudio, setUseNativeAudioState] = useState(true); // Ưu tiên native audio
+  const [isYouTubeFallbackMounted, setIsYouTubeFallbackMounted] = useState(() => !isNativeIOS());
 
   // Trạng thái phát nhạc
   const [currentTrack, setCurrentTrackState] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  const durationRef = useRef(0);
   const [volume, setVolumeState] = useState(0.8);
   const [isMuted, setIsMuted] = useState(false);
 
@@ -94,10 +97,10 @@ export function AudioProvider({ children }) {
   const isMutedRef = useRef(isMuted);
 
   // Đồng bộ hóa State sang Ref ngay lập tức
-  const setQueue = (newQ) => {
+  const setQueue = useCallback((newQ) => {
     queueRef.current = newQ;
     setQueueState(newQ);
-  };
+  }, []);
 
   const setCurrentIndex = (newIdx) => {
     currentIndexRef.current = newIdx;
@@ -123,6 +126,7 @@ export function AudioProvider({ children }) {
   useEffect(() => { volumeRef.current = volume; }, [volume]);
   useEffect(() => { isMutedRef.current = isMuted; }, [isMuted]);
   useEffect(() => { isPlayingRef.current = isPlaying; }, [isPlaying]);
+  useEffect(() => { durationRef.current = duration; }, [duration]);
 
   // Forward refs cho các hàm điều khiển để tránh stale closures
   const playNextRef = useRef(null);
@@ -155,12 +159,18 @@ export function AudioProvider({ children }) {
       }
     } else {
       pendingYoutubeVideoIdRef.current = videoId;
+      setIsYouTubeFallbackMounted(true);
     }
     isHandlingTrackEndRef.current = false;
   }, []);
 
-  // === 1. Khởi tạo Native Audio Element ===
+  // === 1. Khởi tạo Native Audio Element (chỉ trên Web/Electron; iOS native dùng AVPlayer) ===
   useEffect(() => {
+    if (isNativeIOS()) {
+      setIsPlayerReady(true);
+      return;
+    }
+
     const audio = new Audio();
     audio.preload = 'auto';
     audio.volume = 0.8;
@@ -227,13 +237,26 @@ export function AudioProvider({ children }) {
     };
   }, []);
 
-  // === 2. Khởi tạo YouTube IFrame Player (Fallback) ===
+  // === 2. Khởi tạo YouTube IFrame Player (Lazy trên iOS native, chỉ load khi fallback) ===
   useEffect(() => {
+    if (!isYouTubeFallbackMounted) {
+      return () => {
+        if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
+      };
+    }
+
     if (!window.YT) {
-      const tag = document.createElement('script');
-      tag.src = 'https://www.youtube.com/iframe_api';
-      const firstScriptTag = document.getElementsByTagName('script')[0];
-      firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+      const existingScript = document.querySelector('script[src="https://www.youtube.com/iframe_api"]');
+      if (!existingScript) {
+        const tag = document.createElement('script');
+        tag.src = 'https://www.youtube.com/iframe_api';
+        const firstScriptTag = document.getElementsByTagName('script')[0];
+        if (firstScriptTag?.parentNode) {
+          firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+        } else {
+          document.head.appendChild(tag);
+        }
+      }
 
       window.onYouTubeIframeAPIReady = () => {
         initYouTubePlayer();
@@ -245,7 +268,7 @@ export function AudioProvider({ children }) {
     return () => {
       if (progressIntervalRef.current) clearInterval(progressIntervalRef.current);
     };
-  }, []);
+  }, [isYouTubeFallbackMounted]);
 
   const initYouTubePlayer = () => {
     try {
@@ -332,10 +355,21 @@ export function AudioProvider({ children }) {
         setCurrentTime(data.currentTime);
         currentTimeRef.current = data.currentTime;
       }
-      if (typeof data?.duration === 'number' && isFinite(data.duration) && data.duration > 0) {
+      if (
+        typeof data?.duration === 'number' &&
+        isFinite(data.duration) &&
+        data.duration > 0 &&
+        Math.abs(data.duration - durationRef.current) > 0.5
+      ) {
+        durationRef.current = data.duration;
         setDuration(data.duration);
       }
-      if (typeof data?.isPlaying === 'boolean' && !isHandlingTrackEndRef.current) {
+      if (
+        typeof data?.isPlaying === 'boolean' &&
+        !isHandlingTrackEndRef.current &&
+        data.isPlaying !== isPlayingRef.current
+      ) {
+        isPlayingRef.current = data.isPlaying;
         setIsPlaying(data.isPlaying);
       }
     });
@@ -426,8 +460,9 @@ export function AudioProvider({ children }) {
     };
   }, [isPlaying, duration]);
 
-  // Đồng bộ playbackState với Media Session
+  // Đồng bộ playbackState với Media Session (bỏ qua trên iOS native vì Swift đã quản lý)
   useEffect(() => {
+    if (isNativeIOS() && useNativeAudioRef.current) return;
     if ('mediaSession' in navigator) {
       navigator.mediaSession.playbackState = isPlaying ? 'playing' : 'paused';
     }
@@ -466,9 +501,10 @@ export function AudioProvider({ children }) {
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, []);
 
-  // === 4. Media Session API (iOS Lock Screen, Control Center, AirPods) ===
+  // === 4. Media Session API (bỏ qua trên iOS native khi dùng Swift AVPlayer) ===
   useEffect(() => {
     if (!currentTrack) return;
+    if (isNativeIOS() && useNativeAudioRef.current) return;
 
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new window.MediaMetadata({
@@ -514,7 +550,7 @@ export function AudioProvider({ children }) {
   }, [currentTrack]);
 
   // === 5. Phát bài hát - Ưu tiên Native Audio, fallback YouTube ===
-  const playTrack = async (track, trackList = null, specificIndex = null, keepShuffleDeck = false) => {
+  const playTrack = useCallback(async (track, trackList = null, specificIndex = null, keepShuffleDeck = false) => {
     if (!track) return;
     
     isUserPausedRef.current = false;
@@ -664,7 +700,7 @@ export function AudioProvider({ children }) {
         isTryingNativeCandidatesRef.current = false;
       }
 
-      if (ytPlayerRef.current && ytPlayerRef.current.loadVideoById) {
+      if (videoId) {
         playWithYouTubeFallback(videoId);
       } else {
         setIsPlaying(false);
@@ -703,7 +739,7 @@ export function AudioProvider({ children }) {
     }
 
     playWithYouTubeFallback(videoId);
-  };
+  }, [playWithYouTubeFallback, showPlaybackError, setQueue]);
 
   // Chuyển bài kế tiếp
   const playNext = useCallback(() => {
@@ -875,10 +911,10 @@ export function AudioProvider({ children }) {
   useEffect(() => { handleTrackEndedRef.current = handleTrackEnded; }, [handleTrackEnded]);
 
   // Tạm dừng / Phát tiếp
-  const togglePlay = () => {
+  const togglePlay = useCallback(() => {
     if (!currentTrackRef.current) return;
 
-    if (isPlaying) {
+    if (isPlayingRef.current) {
       isUserPausedRef.current = true; // Người dùng chủ động bấm tạm dừng
       if (isNativeIOS() && useNativeAudioRef.current) {
         CisumNative.pause().catch(() => {});
@@ -887,6 +923,7 @@ export function AudioProvider({ children }) {
       } else if (ytPlayerRef.current && ytPlayerRef.current.pauseVideo) {
         try { ytPlayerRef.current.pauseVideo(); } catch (e) {}
       }
+      isPlayingRef.current = false;
       setIsPlaying(false);
     } else {
       isUserPausedRef.current = false; // Người dùng chủ động bấm tiếp tục
@@ -897,13 +934,14 @@ export function AudioProvider({ children }) {
       } else if (ytPlayerRef.current && ytPlayerRef.current.playVideo) {
         try { ytPlayerRef.current.playVideo(); } catch (e) {}
       }
+      isPlayingRef.current = true;
       setIsPlaying(true);
     }
-  };
-  useEffect(() => { togglePlayRef.current = togglePlay; }, [togglePlay, isPlaying]);
+  }, []);
+  useEffect(() => { togglePlayRef.current = togglePlay; }, [togglePlay]);
 
   // Tua đến vị trí cụ thể
-  const seek = (timeInSeconds) => {
+  const seek = useCallback((timeInSeconds) => {
     if (isNativeIOS() && useNativeAudioRef.current) {
       CisumNative.seek({ time: timeInSeconds }).catch(() => {});
       setCurrentTime(timeInSeconds);
@@ -917,7 +955,7 @@ export function AudioProvider({ children }) {
         setCurrentTime(timeInSeconds);
       } catch (e) {}
     }
-  };
+  }, []);
   useEffect(() => { seekRef.current = seek; }, [seek]);
 
   // === Electron Desktop Integration (Khay hệ thống & Phím tắt Media toàn hệ thống) ===
@@ -947,7 +985,7 @@ export function AudioProvider({ children }) {
   }, [isPlaying, currentTrack]);
 
   // Đổi âm lượng (0.0 đến 1.0)
-  const setVolume = (newVol) => {
+  const setVolume = useCallback((newVol) => {
     const val = Math.max(0, Math.min(1, newVol));
     setVolumeState(val);
     volumeRef.current = val;
@@ -971,10 +1009,10 @@ export function AudioProvider({ children }) {
       setIsMuted(false);
       isMutedRef.current = false;
     }
-  };
+  }, []);
 
   // Tắt / Bật tiếng
-  const toggleMute = () => {
+  const toggleMute = useCallback(() => {
     if (isMutedRef.current) {
       setIsMuted(false);
       isMutedRef.current = false;
@@ -997,10 +1035,10 @@ export function AudioProvider({ children }) {
         } catch (e) {}
       }
     }
-  };
+  }, []);
 
   // Bật / Tắt Shuffle thông minh
-  const setShuffleMode = (enabled) => {
+  const setShuffleMode = useCallback((enabled) => {
     setIsShuffle(enabled);
     isShuffleRef.current = enabled;
     if (enabled) {
@@ -1012,9 +1050,9 @@ export function AudioProvider({ children }) {
       historyStackRef.current = [];
       shuffleQueueRef.current = [];
     }
-  };
+  }, []);
 
-  const toggleShuffle = () => {
+  const toggleShuffle = useCallback(() => {
     setIsShuffle(prev => {
       const next = !prev;
       isShuffleRef.current = next;
@@ -1029,10 +1067,10 @@ export function AudioProvider({ children }) {
       }
       return next;
     });
-  };
+  }, []);
 
   // Đổi chế độ lặp lại: off -> all -> one -> off
-  const toggleRepeat = () => {
+  const toggleRepeat = useCallback(() => {
     setRepeatMode(prev => {
       let next = 'off';
       if (prev === 'off') next = 'all';
@@ -1041,94 +1079,127 @@ export function AudioProvider({ children }) {
       repeatModeRef.current = next;
       return next;
     });
-  };
+  }, []);
 
   // Format giây thành mm:ss
-  const formatTime = (secs) => {
+  const formatTime = useCallback((secs) => {
     if (isNaN(secs) || secs < 0) return '0:00';
     const m = Math.floor(secs / 60);
     const s = Math.floor(secs % 60);
     return `${m}:${s < 10 ? '0' : ''}${s}`;
-  };
+  }, []);
+
+  const progressValue = useMemo(
+    () => ({ currentTime, duration }),
+    [currentTime, duration]
+  );
+
+  const controlValue = useMemo(() => ({
+    currentTrack,
+    isPlaying,
+    volume,
+    isMuted,
+    queue,
+    currentIndex,
+    isShuffle,
+    repeatMode,
+    isFullscreenOpen,
+    isVisualizerActive,
+    setIsFullscreenOpen,
+    setIsVisualizerActive,
+    playTrack,
+    togglePlay,
+    playNext,
+    playPrevious,
+    seek,
+    setVolume,
+    toggleMute,
+    toggleShuffle,
+    setShuffleMode,
+    setIsShuffle: setShuffleMode,
+    toggleRepeat,
+    formatTime,
+    setQueue,
+    playbackError
+  }), [
+    currentTrack,
+    isPlaying,
+    volume,
+    isMuted,
+    queue,
+    currentIndex,
+    isShuffle,
+    repeatMode,
+    isFullscreenOpen,
+    isVisualizerActive,
+    playTrack,
+    togglePlay,
+    playNext,
+    playPrevious,
+    seek,
+    setVolume,
+    toggleMute,
+    toggleShuffle,
+    setShuffleMode,
+    toggleRepeat,
+    formatTime,
+    setQueue,
+    playbackError
+  ]);
 
   return (
-    <AudioContext.Provider value={{
-      currentTrack,
-      isPlaying,
-      currentTime,
-      duration,
-      volume,
-      isMuted,
-      queue,
-      currentIndex,
-      isShuffle,
-      repeatMode,
-      isFullscreenOpen,
-      isVisualizerActive,
-      setIsFullscreenOpen,
-      setIsVisualizerActive,
-      playTrack,
-      togglePlay,
-      playNext,
-      playPrevious,
-      seek,
-      setVolume,
-      toggleMute,
-      toggleShuffle,
-      setShuffleMode,
-      setIsShuffle: setShuffleMode,
-      toggleRepeat,
-      formatTime,
-      setQueue,
-      playbackError
-    }}>
-      {children}
+    <AudioContext.Provider value={controlValue}>
+      <AudioProgressContext.Provider value={progressValue}>
+        {children}
 
-      {playbackError && (
-        <div
-          role="alert"
-          onClick={() => setPlaybackError('')}
-          style={{
-            position: 'fixed',
-            top: 'calc(16px + env(safe-area-inset-top, 0px))',
-            left: '16px',
-            right: '16px',
-            maxWidth: '480px',
-            margin: '0 auto',
-            padding: '10px 14px',
-            backgroundColor: '#19191b',
-            border: '1px solid rgba(229, 72, 77, 0.45)',
-            borderRadius: '10px',
-            color: '#f3a1a4',
-            fontSize: '13px',
-            lineHeight: 1.4,
-            zIndex: 500,
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.5)',
-            cursor: 'pointer'
-          }}
-        >
-          {playbackError}
-        </div>
-      )}
+        {playbackError && (
+          <div
+            role="alert"
+            onClick={() => setPlaybackError('')}
+            style={{
+              position: 'fixed',
+              top: 'calc(16px + env(safe-area-inset-top, 0px))',
+              left: '16px',
+              right: '16px',
+              maxWidth: '480px',
+              margin: '0 auto',
+              padding: '10px 14px',
+              backgroundColor: '#19191b',
+              border: '1px solid rgba(229, 72, 77, 0.45)',
+              borderRadius: '10px',
+              color: '#f3a1a4',
+              fontSize: '13px',
+              lineHeight: 1.4,
+              zIndex: 500,
+              boxShadow: '0 8px 24px rgba(0, 0, 0, 0.5)',
+              cursor: 'pointer'
+            }}
+          >
+            {playbackError}
+          </div>
+        )}
 
-      {/* YouTube Iframe Player Container (Fallback khi native audio không khả dụng) */}
-      <div 
-        id="yt-player-wrapper" 
-        style={{
-          position: 'fixed',
-          bottom: '-140px',
-          right: '-240px',
-          width: '240px',
-          height: '140px',
-          opacity: 0.99,
-          pointerEvents: 'none',
-          zIndex: 1,
-          clipPath: 'polygon(0 0, 0 0, 0 0, 0 0)',
-          overflow: 'hidden'
-        }}
-      >
-        <div id="yt-player-container"></div>
-      </div>
+        {/* YouTube Iframe Player Container (Lazy trên iOS native, chỉ mount khi cần fallback) */}
+        {isYouTubeFallbackMounted && (
+          <div 
+            id="yt-player-wrapper" 
+            style={{
+              position: 'fixed',
+              bottom: '-140px',
+              right: '-240px',
+              width: '240px',
+              height: '140px',
+              opacity: 0.99,
+              pointerEvents: 'none',
+              zIndex: 1,
+              clipPath: 'polygon(0 0, 0 0, 0 0, 0 0)',
+              overflow: 'hidden'
+            }}
+          >
+            <div id="yt-player-container"></div>
+          </div>
+        )}
+      </AudioProgressContext.Provider>
     </AudioContext.Provider>
   );
 }
@@ -1137,4 +1208,8 @@ export function useAudio() {
   const ctx = useContext(AudioContext);
   if (!ctx) throw new Error('useAudio must be used within AudioProvider');
   return ctx;
+}
+
+export function useAudioProgress() {
+  return useContext(AudioProgressContext);
 }

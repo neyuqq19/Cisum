@@ -1,14 +1,47 @@
-import React from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useLibrary } from '../context/LibraryContext';
 import { useAudio } from '../context/AudioContext';
 import TrackItem from '../components/TrackItem';
 import { Play, Pause, Shuffle, Heart, Trash2, Plus, Clock, Music2, Search } from 'lucide-react';
 
+const PLAYLIST_PAGE_SIZE = 60;
+
 export default function PlaylistView({ playlistId, onOpenPasteModal }) {
-  const { playlists, allTracks, deletePlaylist, setActiveView } = useLibrary();
+  const { playlists, tracksById, deletePlaylist, setActiveView } = useLibrary();
   const { currentTrack, isPlaying, playTrack, togglePlay, setShuffleMode } = useAudio();
+  const [visibleCount, setVisibleCount] = useState(PLAYLIST_PAGE_SIZE);
+  const loadMoreRef = useRef(null);
 
   const playlist = playlists.find(p => p.id === playlistId);
+
+  const playlistTracks = useMemo(
+    () => (playlist?.trackIds || []).map(id => tracksById.get(id)).filter(Boolean),
+    [playlist?.trackIds, tracksById]
+  );
+
+  useEffect(() => {
+    setVisibleCount(PLAYLIST_PAGE_SIZE);
+  }, [playlistId]);
+
+  const hasMore = visibleCount < playlistTracks.length;
+
+  useEffect(() => {
+    if (!hasMore || typeof IntersectionObserver === 'undefined') return;
+    const node = loadMoreRef.current;
+    if (!node) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleCount((prev) => prev + PLAYLIST_PAGE_SIZE);
+        }
+      },
+      { rootMargin: '240px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [hasMore, playlistTracks.length]);
+
   if (!playlist) {
     return (
       <div className="apple-empty-state">
@@ -18,9 +51,8 @@ export default function PlaylistView({ playlistId, onOpenPasteModal }) {
     );
   }
 
-  const playlistTracks = (playlist.trackIds || [])
-    .map(id => allTracks.find(t => t.id === id))
-    .filter(Boolean);
+  const visibleTracks = playlistTracks.slice(0, visibleCount);
+  const remainingCount = playlistTracks.length - visibleTracks.length;
 
   const isCurrentPlaying = isPlaying && playlistTracks.some(t => t.id === currentTrack?.id);
 
@@ -56,6 +88,7 @@ export default function PlaylistView({ playlistId, onOpenPasteModal }) {
               src={playlist.coverUrl || 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?w=400&auto=format&fit=crop&q=80'}
               alt={playlist.name}
               className="apple-hero-art-img"
+              decoding="async"
             />
           )}
         </div>
@@ -126,7 +159,7 @@ export default function PlaylistView({ playlistId, onOpenPasteModal }) {
         </div>
 
         <div className="apple-tracklist-rows">
-          {playlistTracks.map((track, idx) => (
+          {visibleTracks.map((track, idx) => (
             <TrackItem
               key={track.id}
               track={track}
@@ -136,6 +169,17 @@ export default function PlaylistView({ playlistId, onOpenPasteModal }) {
             />
           ))}
         </div>
+
+        {hasMore && (
+          <div ref={loadMoreRef} className="apple-load-more-wrap">
+            <button
+              className="btn-secondary"
+              onClick={() => setVisibleCount((prev) => prev + PLAYLIST_PAGE_SIZE)}
+            >
+              Hiển thị thêm ({remainingCount} bài còn lại)
+            </button>
+          </div>
+        )}
 
         {playlistTracks.length === 0 && (
           <div className="apple-empty-box">
