@@ -1,4 +1,5 @@
 import AuthenticationServices
+import Combine
 import Foundation
 import UIKit
 
@@ -47,7 +48,7 @@ public final class AuthManager: NSObject, ObservableObject, ASWebAuthenticationP
         restoreSession()
     }
 
-    public nonisolated func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    public func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         if let keyWindow = scenes.flatMap({ $0.windows }).first(where: { $0.isKeyWindow }) {
             return keyWindow
@@ -79,7 +80,7 @@ public final class AuthManager: NSObject, ObservableObject, ASWebAuthenticationP
             let callbackURL = try await startWebAuth(url: authURL, callbackScheme: "cisum")
             let queryItems = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
             let returnedState = queryItems.first(where: { $0.name == "state" })?.value ?? ""
-            guard returnedState.isEmpty || returnedState == state else {
+            guard !returnedState.isEmpty, returnedState == state else {
                 throw CisumAuthError.invalidState
             }
             guard let googleIdToken = queryItems.first(where: { $0.name == "idToken" })?.value,

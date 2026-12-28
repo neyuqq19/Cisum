@@ -54,12 +54,7 @@ public struct FirestoreSyncService: Sendable {
         request.setValue("Bearer \(idToken)", forHTTPHeaderField: "Authorization")
 
         let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode), http.statusCode != 404 {
-            throw FirestoreSyncError.httpError(
-                statusCode: http.statusCode,
-                message: String(data: data, encoding: .utf8) ?? "Không thể xóa playlist trên Firestore."
-            )
-        }
+        try validateResponse(response, data: data, allowedStatuses: [404], fallbackMessage: "Không thể xóa playlist trên Firestore.")
     }
 
     public func upsertTrack(uid: String, idToken: String, track: Track) async throws {
@@ -80,29 +75,35 @@ public struct FirestoreSyncService: Sendable {
         var writes: [[String: Any]] = []
 
         if let user = user {
+            let fields = FirestoreValueCodec.encodeUserProfile(user)
             writes.append([
                 "update": [
                     "name": config.documentResourceName(relativePath: "users/\(uid)"),
-                    "fields": FirestoreValueCodec.encodeUserProfile(user)
-                ]
+                    "fields": fields
+                ],
+                "updateMask": ["fieldPaths": Array(fields.keys)]
             ])
         }
 
         for pl in playlists {
+            let fields = FirestoreValueCodec.encodePlaylist(pl)
             writes.append([
                 "update": [
                     "name": config.documentResourceName(relativePath: "users/\(uid)/playlists/\(pl.id)"),
-                    "fields": FirestoreValueCodec.encodePlaylist(pl)
-                ]
+                    "fields": fields
+                ],
+                "updateMask": ["fieldPaths": Array(fields.keys)]
             ])
         }
 
         for track in tracks {
+            let fields = FirestoreValueCodec.encodeTrack(track)
             writes.append([
                 "update": [
                     "name": config.documentResourceName(relativePath: "users/\(uid)/tracks/\(track.id)"),
-                    "fields": FirestoreValueCodec.encodeTrack(track)
-                ]
+                    "fields": fields
+                ],
+                "updateMask": ["fieldPaths": Array(fields.keys)]
             ])
         }
 
@@ -141,12 +142,7 @@ public struct FirestoreSyncService: Sendable {
             request.setValue("Bearer \(idToken)", forHTTPHeaderField: "Authorization")
 
             let (data, response) = try await session.data(for: request)
-            if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-                throw FirestoreSyncError.httpError(
-                    statusCode: http.statusCode,
-                    message: String(data: data, encoding: .utf8) ?? "Lỗi đọc Firestore (HTTP \(http.statusCode))."
-                )
-            }
+            try validateResponse(response, data: data, fallbackMessage: "Lỗi đọc Firestore.")
             guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 break
             }
@@ -160,7 +156,17 @@ public struct FirestoreSyncService: Sendable {
     }
 
     private func patchDocument(path: String, fields: [String: Any], idToken: String) async throws {
-        let url = config.firestoreBaseURL.appendingPathComponent(path)
+        guard var components = URLComponents(
+            url: config.firestoreBaseURL.appendingPathComponent(path),
+            resolvingAgainstBaseURL: false
+        ) else {
+            throw FirestoreSyncError.invalidURL
+        }
+        components.queryItems = fields.keys.sorted().map {
+            URLQueryItem(name: "updateMask.fieldPaths", value: $0)
+        }
+        guard let url = components.url else { throw FirestoreSyncError.invalidURL }
+
         var request = URLRequest(url: url)
         request.httpMethod = "PATCH"
         request.setValue("Bearer \(idToken)", forHTTPHeaderField: "Authorization")
@@ -168,12 +174,7 @@ public struct FirestoreSyncService: Sendable {
         request.httpBody = try JSONSerialization.data(withJSONObject: ["fields": fields])
 
         let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            throw FirestoreSyncError.httpError(
-                statusCode: http.statusCode,
-                message: String(data: data, encoding: .utf8) ?? "Lỗi ghi Firestore (HTTP \(http.statusCode))."
-            )
-        }
+        try validateResponse(response, data: data, fallbackMessage: "Lỗi ghi Firestore.")
     }
 
     private func commitWrites(_ writes: [[String: Any]], idToken: String) async throws {
@@ -184,11 +185,22 @@ public struct FirestoreSyncService: Sendable {
         request.httpBody = try JSONSerialization.data(withJSONObject: ["writes": writes])
 
         let (data, response) = try await session.data(for: request)
-        if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
-            throw FirestoreSyncError.httpError(
-                statusCode: http.statusCode,
-                message: String(data: data, encoding: .utf8) ?? "Lỗi đồng bộ theo lô Firestore (HTTP \(http.statusCode))."
-            )
+        try validateResponse(response, data: data, fallbackMessage: "Lỗi đồng bộ theo lô Firestore.")
+    }
+
+    private func validateResponse(
+        _ response: URLResponse,
+        data: Data,
+        allowedStatuses: Set<Int> = [],
+        fallbackMessage: String
+    ) throws {
+        guard let http = response as? HTTPURLResponse else { return }
+        guard !(200...299).contains(http.statusCode), !allowedStatuses.contains(http.statusCode) else {
+            return
         }
+        throw FirestoreSyncError.httpError(
+            statusCode: http.statusCode,
+            message: String(data: data, encoding: .utf8) ?? "\(fallbackMessage) (HTTP \(http.statusCode))."
+        )
     }
 }

@@ -32,16 +32,8 @@ public final class AudioPlayerManager: ObservableObject {
     private let artworkCache: ArtworkCache
     private var queueEngine = PlaybackQueueEngine()
 
-    private var player: AVPlayer?
-    private var statusObservation: NSKeyValueObservation?
-    private var endObserver: NSObjectProtocol?
-    private var foregroundObserver: NSObjectProtocol?
-    private var timeObserver: Any?
+    private let cleanup = PlaybackCleanupBox()
     private var remoteCommandsConfigured = false
-
-    private var loadTask: Task<Void, Never>?
-    private var artworkTask: Task<Void, Never>?
-    private var errorDismissTask: Task<Void, Never>?
     private var loadGeneration: Int = 0
     private var artworkGeneration: Int = 0
     private var currentArtwork: MPMediaItemArtwork?
@@ -59,19 +51,7 @@ public final class AudioPlayerManager: ObservableObject {
     }
 
     deinit {
-        loadTask?.cancel()
-        artworkTask?.cancel()
-        errorDismissTask?.cancel()
-        statusObservation?.invalidate()
-        if let endObserver = endObserver {
-            NotificationCenter.default.removeObserver(endObserver)
-        }
-        if let foregroundObserver = foregroundObserver {
-            NotificationCenter.default.removeObserver(foregroundObserver)
-        }
-        if let timeObserver = timeObserver {
-            player?.removeTimeObserver(timeObserver)
-        }
+        cleanup.invalidateAll()
     }
 
     public func playTrack(
@@ -113,32 +93,15 @@ public final class AudioPlayerManager: ObservableObject {
 
         loadGeneration += 1
         let generation = loadGeneration
-        loadTask?.cancel()
+        cleanup.loadTask?.cancel()
         cleanupCurrentItemObservers()
-        player?.pause()
+        cleanup.player?.pause()
 
-        if currentArtworkUrl != activeTrack.thumbnail {
-            currentArtworkUrl = activeTrack.thumbnail
-            currentArtwork = nil
-            artworkGeneration += 1
-            let artGen = artworkGeneration
-            artworkTask?.cancel()
-            artworkTask = Task { [weak self] in
-                guard let self = self else { return }
-                guard let image = await self.artworkCache.loadImage(
-                    urlString: activeTrack.thumbnail,
-                    maxPixelSize: 512
-                ) else { return }
-                guard !Task.isCancelled, self.artworkGeneration == artGen else { return }
-                self.currentArtwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
-                let snap = self.currentSnapshot()
-                self.updateNowPlaying(currentTime: snap.currentTime, duration: snap.duration, rate: snap.rate)
-            }
-        }
+        loadArtworkIfNeeded(urlString: activeTrack.thumbnail)
 
         updateNowPlaying(currentTime: 0, duration: knownDuration, rate: 0)
 
-        loadTask = Task { [weak self] in
+        cleanup.loadTask = Task { [weak self] in
             guard let self = self else { return }
 
             if activeTrack.needsYouTubeMatch {
@@ -152,6 +115,7 @@ public final class AudioPlayerManager: ObservableObject {
                     self.queueEngine.updateTrack(at: newIndex, track: activeTrack)
                     self.knownDuration = activeTrack.duration
                     self.progress.duration = activeTrack.duration
+                    self.loadArtworkIfNeeded(urlString: activeTrack.thumbnail)
                 }
             }
 
@@ -180,16 +144,36 @@ public final class AudioPlayerManager: ObservableObject {
         }
     }
 
+    private func loadArtworkIfNeeded(urlString: String) {
+        guard !urlString.isEmpty, currentArtworkUrl != urlString else { return }
+        currentArtworkUrl = urlString
+        currentArtwork = nil
+        artworkGeneration += 1
+        let artGen = artworkGeneration
+        cleanup.artworkTask?.cancel()
+        cleanup.artworkTask = Task { [weak self] in
+            guard let self = self else { return }
+            guard let image = await self.artworkCache.loadImage(
+                urlString: urlString,
+                maxPixelSize: 512
+            ) else { return }
+            guard !Task.isCancelled, self.artworkGeneration == artGen else { return }
+            self.currentArtwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+            let snap = self.currentSnapshot()
+            self.updateNowPlaying(currentTime: snap.currentTime, duration: snap.duration, rate: snap.rate)
+        }
+    }
+
     public func togglePlay() {
         guard currentTrack != nil else { return }
         if isPlaying {
-            player?.pause()
+            cleanup.player?.pause()
             isPlaying = false
             let snap = currentSnapshot()
             updateNowPlaying(currentTime: snap.currentTime, duration: snap.duration, rate: 0)
         } else {
             activateAudioSession()
-            player?.play()
+            cleanup.player?.play()
             isPlaying = true
             let snap = currentSnapshot()
             updateNowPlaying(currentTime: snap.currentTime, duration: snap.duration, rate: 1)
@@ -200,7 +184,7 @@ public final class AudioPlayerManager: ObservableObject {
         guard let nextIdx = queueEngine.nextIndex(isManualSkip: isManualSkip) else {
             isPlaying = false
             isLoadingTrack = false
-            player?.pause()
+            cleanup.player?.pause()
             let snap = currentSnapshot()
             updateNowPlaying(currentTime: snap.currentTime, duration: snap.duration, rate: 0)
             return
@@ -208,7 +192,7 @@ public final class AudioPlayerManager: ObservableObject {
         if !isManualSkip && repeatMode == .one {
             seek(to: 0)
             activateAudioSession()
-            player?.play()
+            cleanup.player?.play()
             isPlaying = true
             return
         }
@@ -233,7 +217,7 @@ public final class AudioPlayerManager: ObservableObject {
     public func seek(to seconds: Double) {
         let clamped = max(0, seconds)
         progress.currentTime = clamped
-        guard let player = player else { return }
+        guard let player = cleanup.player else { return }
         let target = CMTime(seconds: clamped, preferredTimescale: 600)
         player.seek(to: target) { [weak self] _ in
             Task { @MainActor [weak self] in
@@ -248,7 +232,7 @@ public final class AudioPlayerManager: ObservableObject {
         let clamped = max(0, min(1, value))
         volume = clamped
         isMuted = clamped == 0
-        player?.volume = clamped
+        cleanup.player?.volume = clamped
     }
 
     public func toggleMute() {
@@ -256,10 +240,10 @@ public final class AudioPlayerManager: ObservableObject {
             isMuted = false
             let restored = volume > 0 ? volume : 0.85
             volume = restored
-            player?.volume = restored
+            cleanup.player?.volume = restored
         } else {
             isMuted = true
-            player?.volume = 0
+            cleanup.player?.volume = 0
         }
     }
 
@@ -277,7 +261,7 @@ public final class AudioPlayerManager: ObservableObject {
     }
 
     public func clearError() {
-        errorDismissTask?.cancel()
+        cleanup.errorDismissTask?.cancel()
         playbackError = nil
     }
 
@@ -290,23 +274,25 @@ public final class AudioPlayerManager: ObservableObject {
     }
 
     private func ensurePlayerConfigured() -> AVPlayer {
-        if let existing = player {
+        if let existing = cleanup.player {
             return existing
         }
 
         let newPlayer = AVPlayer()
         newPlayer.automaticallyWaitsToMinimizeStalling = true
         newPlayer.volume = isMuted ? 0 : volume
-        player = newPlayer
+        cleanup.player = newPlayer
 
         let interval = CMTime(seconds: 0.5, preferredTimescale: CMTimeScale(NSEC_PER_SEC))
-        timeObserver = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
+        cleanup.timeObserver = newPlayer.addPeriodicTimeObserver(forInterval: interval, queue: .main) { [weak self] time in
             Task { @MainActor [weak self] in
                 guard let self = self,
                       UIApplication.shared.applicationState == .active else { return }
                 let curr = CMTimeGetSeconds(time)
                 guard curr.isFinite && curr >= 0 else { return }
-                self.progress.currentTime = curr
+                if abs(curr - self.progress.currentTime) >= 0.05 {
+                    self.progress.currentTime = curr
+                }
                 let snap = self.currentSnapshot()
                 if snap.duration > 0 && abs(snap.duration - self.progress.duration) > 0.5 {
                     self.progress.duration = snap.duration
@@ -314,8 +300,8 @@ public final class AudioPlayerManager: ObservableObject {
             }
         }
 
-        if foregroundObserver == nil {
-            foregroundObserver = NotificationCenter.default.addObserver(
+        if cleanup.foregroundObserver == nil {
+            cleanup.foregroundObserver = NotificationCenter.default.addObserver(
                 forName: UIApplication.didBecomeActiveNotification,
                 object: nil,
                 queue: .main
@@ -358,7 +344,7 @@ public final class AudioPlayerManager: ObservableObject {
         let item = AVPlayerItem(url: url)
         item.preferredForwardBufferDuration = 15
 
-        endObserver = NotificationCenter.default.addObserver(
+        cleanup.endObserver = NotificationCenter.default.addObserver(
             forName: .AVPlayerItemDidPlayToEndTime,
             object: item,
             queue: .main
@@ -374,12 +360,12 @@ public final class AudioPlayerManager: ObservableObject {
             let finish: (Bool) -> Void = { [weak self] result in
                 guard !resumed else { return }
                 resumed = true
-                self?.statusObservation?.invalidate()
-                self?.statusObservation = nil
+                self?.cleanup.statusObservation?.invalidate()
+                self?.cleanup.statusObservation = nil
                 continuation.resume(returning: result)
             }
 
-            statusObservation = item.observe(\.status, options: [.initial, .new]) { observed, _ in
+            cleanup.statusObservation = item.observe(\.status, options: [.initial, .new]) { observed, _ in
                 Task { @MainActor in
                     switch observed.status {
                     case .readyToPlay:
@@ -419,16 +405,16 @@ public final class AudioPlayerManager: ObservableObject {
     }
 
     private func cleanupCurrentItemObservers() {
-        statusObservation?.invalidate()
-        statusObservation = nil
-        if let endObserver = endObserver {
+        cleanup.statusObservation?.invalidate()
+        cleanup.statusObservation = nil
+        if let endObserver = cleanup.endObserver {
             NotificationCenter.default.removeObserver(endObserver)
-            self.endObserver = nil
+            cleanup.endObserver = nil
         }
     }
 
     private func currentSnapshot() -> (currentTime: Double, duration: Double, rate: Double, isPlaying: Bool) {
-        guard let player = player else {
+        guard let player = cleanup.player else {
             return (progress.currentTime, knownDuration, 0, false)
         }
         let rawCurr = CMTimeGetSeconds(player.currentTime())
@@ -445,7 +431,7 @@ public final class AudioPlayerManager: ObservableObject {
         center.playCommand.isEnabled = true
         center.playCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self = self, let player = self.player else { return }
+                guard let self = self, let player = self.cleanup.player else { return }
                 self.activateAudioSession()
                 player.play()
                 self.isPlaying = true
@@ -458,7 +444,7 @@ public final class AudioPlayerManager: ObservableObject {
         center.pauseCommand.isEnabled = true
         center.pauseCommand.addTarget { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self = self, let player = self.player else { return }
+                guard let self = self, let player = self.cleanup.player else { return }
                 player.pause()
                 self.isPlaying = false
                 let snap = self.currentSnapshot()
@@ -525,11 +511,42 @@ public final class AudioPlayerManager: ObservableObject {
 
     private func showError(_ message: String) {
         playbackError = message
-        errorDismissTask?.cancel()
-        errorDismissTask = Task { @MainActor [weak self] in
+        cleanup.errorDismissTask?.cancel()
+        cleanup.errorDismissTask = Task { @MainActor [weak self] in
             try? await Task.sleep(nanoseconds: 6_000_000_000)
             guard !Task.isCancelled else { return }
             self?.playbackError = nil
+        }
+    }
+}
+
+private final class PlaybackCleanupBox: @unchecked Sendable {
+    var player: AVPlayer?
+    var statusObservation: NSKeyValueObservation?
+    var endObserver: NSObjectProtocol?
+    var foregroundObserver: NSObjectProtocol?
+    var timeObserver: Any?
+    var loadTask: Task<Void, Never>?
+    var artworkTask: Task<Void, Never>?
+    var errorDismissTask: Task<Void, Never>?
+
+    func invalidateAll() {
+        loadTask?.cancel()
+        artworkTask?.cancel()
+        errorDismissTask?.cancel()
+        statusObservation?.invalidate()
+        statusObservation = nil
+        if let endObserver = endObserver {
+            NotificationCenter.default.removeObserver(endObserver)
+            self.endObserver = nil
+        }
+        if let foregroundObserver = foregroundObserver {
+            NotificationCenter.default.removeObserver(foregroundObserver)
+            self.foregroundObserver = nil
+        }
+        if let timeObserver = timeObserver {
+            player?.removeTimeObserver(timeObserver)
+            self.timeObserver = nil
         }
     }
 }

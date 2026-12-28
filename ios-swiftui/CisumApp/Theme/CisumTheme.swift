@@ -40,14 +40,20 @@ public extension Color {
 }
 
 public enum ThumbnailURL {
+    private static let youtubeRegex = try? NSRegularExpression(
+        pattern: #"^(https?://i\.ytimg\.com/vi/[^/]+)/(hq720|maxresdefault|sddefault|hqdefault)\.jpg"#,
+        options: [.caseInsensitive]
+    )
+
+    private static let unsplashRegex = try? NSRegularExpression(
+        pattern: #"([?&])w=400(&|$)"#
+    )
+
     public static func compact(_ urlString: String) -> String {
         guard !urlString.isEmpty else { return urlString }
 
         // Rewrite high-res YouTube thumbnails to mqdefault (320x180)
-        if let regex = try? NSRegularExpression(
-            pattern: #"^(https?://i\.ytimg\.com/vi/[^/]+)/(hq720|maxresdefault|sddefault|hqdefault)\.jpg"#,
-            options: [.caseInsensitive]
-        ) {
+        if let regex = youtubeRegex {
             let range = NSRange(location: 0, length: (urlString as NSString).length)
             if regex.firstMatch(in: urlString, options: [], range: range) != nil {
                 return regex.stringByReplacingMatches(
@@ -61,7 +67,7 @@ public enum ThumbnailURL {
 
         // Rewrite Unsplash w=400 thumbnails to w=160 for compact rows/tiles
         if urlString.contains("images.unsplash.com"),
-           let regex = try? NSRegularExpression(pattern: #"([?&])w=400(&|$)"#) {
+           let regex = unsplashRegex {
             let range = NSRange(location: 0, length: (urlString as NSString).length)
             return regex.stringByReplacingMatches(
                 in: urlString,

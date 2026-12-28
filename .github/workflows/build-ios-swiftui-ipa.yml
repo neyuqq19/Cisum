@@ -36,7 +36,7 @@ jobs:
         working-directory: ios-swiftui
         run: |
           set -euo pipefail
-          SIM_ID=$(xcrun simctl list devices available iPhone --json | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) for x in v if x.get('isAvailable')))")
+          SIM_ID=$(xcrun simctl list devices available iPhone --json | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print(next(x['udid'] for k,v in sorted(d.items(), reverse=True) if 'iOS' in k for x in v if x.get('isAvailable')))")
           echo "Testing on simulator $SIM_ID"
           xcodebuild \
             -project Cisum.xcodeproj \

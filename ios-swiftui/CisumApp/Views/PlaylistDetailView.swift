@@ -160,7 +160,7 @@ public struct PlaylistDetailView: View {
                             .padding(.vertical, 32)
                         } else {
                             LazyVStack(spacing: 2) {
-                                ForEach(Array(tracks.enumerated()), id: \.element.id) { idx, track in
+                                ForEach(Array(tracks.enumerated()), id: \.offset) { idx, track in
                                     TrackRowView(
                                         track: track,
                                         index: idx,

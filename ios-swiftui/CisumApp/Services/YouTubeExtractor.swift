@@ -16,7 +16,28 @@ public actor YouTubeExtractor {
         let clientId: String
         let version: String
         let userAgent: String
-        let contextClient: [String: AnyHashable]
+        let deviceMake: String?
+        let deviceModel: String
+        let osName: String?
+        let osVersion: String?
+        let androidSdkVersion: Int?
+        let hl: String
+        let gl: String
+
+        func makeContextDictionary() -> [String: Any] {
+            var dict: [String: Any] = [
+                "clientName": name,
+                "clientVersion": version,
+                "deviceModel": deviceModel,
+                "hl": hl,
+                "gl": gl
+            ]
+            if let deviceMake = deviceMake { dict["deviceMake"] = deviceMake }
+            if let osName = osName { dict["osName"] = osName }
+            if let osVersion = osVersion { dict["osVersion"] = osVersion }
+            if let androidSdkVersion = androidSdkVersion { dict["androidSdkVersion"] = androidSdkVersion }
+            return dict
+        }
     }
 
     private struct CacheEntry: Sendable {
@@ -31,46 +52,39 @@ public actor YouTubeExtractor {
             clientId: "101",
             version: "1.02",
             userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
-            contextClient: [
-                "clientName": "VISIONOS",
-                "clientVersion": "1.02",
-                "deviceMake": "Apple",
-                "deviceModel": "RealityDevice17,1",
-                "osName": "visionOS",
-                "osVersion": "26.5.23O471",
-                "hl": "vi",
-                "gl": "VN"
-            ]
+            deviceMake: "Apple",
+            deviceModel: "RealityDevice17,1",
+            osName: "visionOS",
+            osVersion: "26.5.23O471",
+            androidSdkVersion: nil,
+            hl: "vi",
+            gl: "VN"
         ),
         InnerTubeClient(
             name: "IOS",
             clientId: "5",
             version: "20.11.6",
             userAgent: "com.google.ios.youtube/20.11.6 (iPhone10,4; U; CPU iOS 16_7_7 like Mac OS X)",
-            contextClient: [
-                "clientName": "IOS",
-                "clientVersion": "20.11.6",
-                "deviceModel": "iPhone10,4",
-                "osName": "iOS",
-                "osVersion": "16.7.7.20H330",
-                "hl": "vi",
-                "gl": "VN"
-            ]
+            deviceMake: nil,
+            deviceModel: "iPhone10,4",
+            osName: "iOS",
+            osVersion: "16.7.7.20H330",
+            androidSdkVersion: nil,
+            hl: "vi",
+            gl: "VN"
         ),
         InnerTubeClient(
             name: "ANDROID_VR",
             clientId: "28",
             version: "1.65.10",
             userAgent: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
-            contextClient: [
-                "clientName": "ANDROID_VR",
-                "clientVersion": "1.65.10",
-                "androidSdkVersion": 32,
-                "deviceMake": "Oculus",
-                "deviceModel": "Quest 3",
-                "hl": "vi",
-                "gl": "VN"
-            ]
+            deviceMake: "Oculus",
+            deviceModel: "Quest 3",
+            osName: nil,
+            osVersion: nil,
+            androidSdkVersion: 32,
+            hl: "vi",
+            gl: "VN"
         )
     ]
 
@@ -121,10 +135,7 @@ public actor YouTubeExtractor {
                     request.setValue(visitorData, forHTTPHeaderField: "X-Goog-Visitor-Id")
                 }
 
-                var clientPayload: [String: Any] = [:]
-                for (key, value) in client.contextClient {
-                    clientPayload[key] = value
-                }
+                var clientPayload = client.makeContextDictionary()
                 clientPayload["userAgent"] = client.userAgent
                 if let visitorData = visitorData {
                     clientPayload["visitorData"] = visitorData
@@ -177,7 +188,7 @@ public actor YouTubeExtractor {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(primary.userAgent, forHTTPHeaderField: "User-Agent")
 
-        let payload: [String: Any] = ["context": ["client": primary.contextClient]]
+        let payload: [String: Any] = ["context": ["client": primary.makeContextDictionary()]]
         guard let body = try? JSONSerialization.data(withJSONObject: payload) else {
             return nil
         }

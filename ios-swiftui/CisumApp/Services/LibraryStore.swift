@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 @MainActor
@@ -57,11 +58,9 @@ public final class LibraryStore: ObservableObject {
         playlists.append(playlist)
         persistLocalCache()
 
-        if let auth = auth, let uid = auth.currentUser?.uid {
-            Task {
-                if let token = try? await auth.validIdToken() {
-                    try? await syncService.upsertPlaylist(uid: uid, idToken: token, playlist: playlist)
-                }
+        if let auth = auth {
+            scheduleCloudWrite(auth: auth) { [syncService] uid, token in
+                try await syncService.upsertPlaylist(uid: uid, idToken: token, playlist: playlist)
             }
         }
         return playlist
@@ -72,11 +71,9 @@ public final class LibraryStore: ObservableObject {
         playlists.removeAll(where: { $0.id == id })
         persistLocalCache()
 
-        if let auth = auth, let uid = auth.currentUser?.uid {
-            Task {
-                if let token = try? await auth.validIdToken() {
-                    try? await syncService.deletePlaylist(uid: uid, idToken: token, playlistId: id)
-                }
+        if let auth = auth {
+            scheduleCloudWrite(auth: auth) { [syncService] uid, token in
+                try await syncService.deletePlaylist(uid: uid, idToken: token, playlistId: id)
             }
         }
     }
@@ -96,12 +93,10 @@ public final class LibraryStore: ObservableObject {
         let updatedPlaylist = playlists[idx]
         persistLocalCache()
 
-        if let auth = auth, let uid = auth.currentUser?.uid {
-            Task {
-                if let token = try? await auth.validIdToken() {
-                    try? await syncService.upsertTrack(uid: uid, idToken: token, track: track)
-                    try? await syncService.upsertPlaylist(uid: uid, idToken: token, playlist: updatedPlaylist)
-                }
+        if let auth = auth {
+            scheduleCloudWrite(auth: auth) { [syncService] uid, token in
+                try await syncService.upsertTrack(uid: uid, idToken: token, track: track)
+                try await syncService.upsertPlaylist(uid: uid, idToken: token, playlist: updatedPlaylist)
             }
         }
     }
@@ -115,11 +110,9 @@ public final class LibraryStore: ObservableObject {
         let updatedPlaylist = playlists[idx]
         persistLocalCache()
 
-        if let auth = auth, let uid = auth.currentUser?.uid {
-            Task {
-                if let token = try? await auth.validIdToken() {
-                    try? await syncService.upsertPlaylist(uid: uid, idToken: token, playlist: updatedPlaylist)
-                }
+        if let auth = auth {
+            scheduleCloudWrite(auth: auth) { [syncService] uid, token in
+                try await syncService.upsertPlaylist(uid: uid, idToken: token, playlist: updatedPlaylist)
             }
         }
     }
@@ -138,12 +131,10 @@ public final class LibraryStore: ObservableObject {
         let updatedPlaylist = playlists[idx]
         persistLocalCache()
 
-        if let auth = auth, let uid = auth.currentUser?.uid {
-            Task {
-                if let token = try? await auth.validIdToken() {
-                    try? await syncService.upsertTrack(uid: uid, idToken: token, track: track)
-                    try? await syncService.upsertPlaylist(uid: uid, idToken: token, playlist: updatedPlaylist)
-                }
+        if let auth = auth {
+            scheduleCloudWrite(auth: auth) { [syncService] uid, token in
+                try await syncService.upsertTrack(uid: uid, idToken: token, track: track)
+                try await syncService.upsertPlaylist(uid: uid, idToken: token, playlist: updatedPlaylist)
             }
         }
     }
@@ -158,16 +149,29 @@ public final class LibraryStore: ObservableObject {
         persistLocalCache()
 
         if let auth = auth, let user = auth.currentUser {
-            Task {
-                if let token = try? await auth.validIdToken() {
-                    try? await syncService.batchUpload(
-                        uid: user.uid,
-                        idToken: token,
-                        user: user,
-                        playlists: [playlist],
-                        tracks: tracks
-                    )
-                }
+            scheduleCloudWrite(auth: auth) { [syncService] uid, token in
+                try await syncService.batchUpload(
+                    uid: uid,
+                    idToken: token,
+                    user: user,
+                    playlists: [playlist],
+                    tracks: tracks
+                )
+            }
+        }
+    }
+
+    private func scheduleCloudWrite(
+        auth: AuthManager,
+        operation: @escaping @Sendable (String, String) async throws -> Void
+    ) {
+        guard let uid = auth.currentUser?.uid else { return }
+        Task {
+            do {
+                let token = try await auth.validIdToken()
+                try await operation(uid, token)
+            } catch {
+                self.syncError = error.localizedDescription
             }
         }
     }

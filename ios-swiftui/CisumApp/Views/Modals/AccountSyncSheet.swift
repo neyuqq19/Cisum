@@ -43,7 +43,7 @@ public struct AccountSyncSheet: View {
                                     .fill(CisumTheme.bgRaised)
                                     .frame(width: 48, height: 48)
                                     .overlay(
-                                        Text((user.displayName.first ?? user.email.first ?? "U").uppercased())
+                                        Text(String(user.displayName.first ?? user.email.first ?? "U").uppercased())
                                             .font(.system(size: 18, weight: .semibold))
                                             .foregroundColor(CisumTheme.textPrimary)
                                     )
@@ -87,7 +87,7 @@ public struct AccountSyncSheet: View {
                                     try await library.uploadLocalToCloud(auth: auth)
                                     statusMessage = "Đã đẩy thư viện lên Cloud."
                                 } catch {
-                                    library.syncError = error.localizedDescription
+                                    statusMessage = "Lỗi đồng bộ: \(error.localizedDescription)"
                                 }
                             }
                         } label: {
