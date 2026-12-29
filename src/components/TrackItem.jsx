@@ -1,4 +1,4 @@
-import React, { useState, memo } from 'react';
+import React, { useState, useEffect, useRef, memo } from 'react';
 import { useAudio } from '../context/AudioContext';
 import { useLibrary } from '../context/LibraryContext';
 import { getCompactThumbnail } from '../utils/thumbnails';
@@ -9,6 +9,29 @@ function TrackItem({ track, index, playlistId = null, trackList = null }) {
   const { likedTrackIds, toggleLikeTrack, playlists, addTrackToPlaylist, removeTrackFromPlaylist } = useLibrary();
   const [showMenu, setShowMenu] = useState(false);
   const [addedToast, setAddedToast] = useState(null);
+  const menuRef = useRef(null);
+
+  useEffect(() => {
+    if (!showMenu) return;
+
+    const handlePointerDown = (e) => {
+      if (menuRef.current && !menuRef.current.contains(e.target)) {
+        setShowMenu(false);
+      }
+    };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setShowMenu(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showMenu]);
 
   if (!track) return null;
 
@@ -40,7 +63,7 @@ function TrackItem({ track, index, playlistId = null, trackList = null }) {
 
   return (
     <div
-      className={`apple-track-row ${isCurrent ? 'is-playing-current' : ''}`}
+      className={`apple-track-row ${isCurrent ? 'is-playing-current' : ''} ${showMenu ? 'menu-open' : ''}`}
       onClick={handleRowClick}
     >
       {/* Index / Live EQ */}
@@ -100,12 +123,13 @@ function TrackItem({ track, index, playlistId = null, trackList = null }) {
           <Heart size={16} strokeWidth={1.5} fill={isLiked ? 'currentColor' : 'none'} />
         </button>
 
-        <div className="apple-menu-wrapper">
+        <div className="apple-menu-wrapper" ref={menuRef}>
           <button
             className="apple-action-btn"
             onClick={() => setShowMenu(!showMenu)}
             title="Tùy chọn"
             aria-label="Tùy chọn"
+            aria-expanded={showMenu}
           >
             <MoreHorizontal size={16} strokeWidth={1.5} />
           </button>

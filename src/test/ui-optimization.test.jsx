@@ -1,4 +1,6 @@
 import React from 'react';
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
 import { getCompactThumbnail } from '../utils/thumbnails';
@@ -214,5 +216,58 @@ describe('UI GPU/VRAM, compact thumbnails, progressive playlist, and responsive 
     } finally {
       window.matchMedia = originalMatchMedia;
     }
+  });
+
+  it('opens track dropdown menu above sibling rows without content-visibility clipping and closes on selection', async () => {
+    const appCss = fs.readFileSync(path.resolve(process.cwd(), 'src/App.css'), 'utf8');
+    const rowRuleMatch = appCss.match(/\.apple-track-row\s*\{[^}]*\}/);
+    expect(rowRuleMatch).toBeTruthy();
+    expect(rowRuleMatch[0]).not.toMatch(/content-visibility\s*:\s*auto/);
+    expect(appCss).toMatch(/\.apple-track-row\.menu-open\s*\{[^}]*z-index\s*:\s*\d+/);
+
+    const track = {
+      id: 'menuVid12345',
+      title: 'Đám Cưới Cho Em',
+      artist: 'Minh Huy',
+      duration: 263,
+      durationStr: '4:23',
+      thumbnail: 'https://i.ytimg.com/vi/menuVid12345/hqdefault.jpg'
+    };
+    const playlist = {
+      id: 'pl-my-list',
+      name: 'Nhạc của tôi',
+      description: '',
+      coverUrl: '',
+      trackIds: [],
+      isSystem: false,
+      createdAt: Date.now()
+    };
+
+    const { container } = render(
+      <AuthProvider>
+        <LibraryProvider>
+          <AudioProvider>
+            <SeedLargePlaylist playlist={playlist} tracks={[track]} />
+            <TrackItem track={track} index={0} trackList={[track]} />
+          </AudioProvider>
+        </LibraryProvider>
+      </AuthProvider>
+    );
+
+    const menuBtn = screen.getByRole('button', { name: 'Tùy chọn' });
+    fireEvent.click(menuBtn);
+
+    const row = container.querySelector('.apple-track-row');
+    expect(row.classList.contains('menu-open')).toBe(true);
+    expect(container.querySelector('.apple-dropdown-glass')).toBeTruthy();
+    expect(screen.getByText('Thêm vào danh sách')).toBeTruthy();
+
+    const targetPlBtn = await screen.findByRole('button', { name: 'Nhạc của tôi' });
+    fireEvent.click(targetPlBtn);
+
+    await waitFor(() => {
+      expect(container.querySelector('.apple-dropdown-glass')).toBeNull();
+      expect(row.classList.contains('menu-open')).toBe(false);
+    });
   });
 });

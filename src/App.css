@@ -1059,11 +1059,13 @@
   border-radius: var(--radius-sm);
   border: 1px solid transparent;
   cursor: pointer;
-  content-visibility: auto;
-  contain-intrinsic-size: 56px;
   transition:
     background-color var(--dur-fast) var(--ease-out),
     border-color var(--dur-fast) var(--ease-out);
+}
+
+.apple-track-row.menu-open {
+  z-index: 40;
 }
 
 .apple-track-row:hover {
